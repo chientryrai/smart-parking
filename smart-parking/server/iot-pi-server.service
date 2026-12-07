@@ -1,0 +1,19 @@
+[Unit]
+Description=IoT Parking Raspberry Pi Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=iotserver
+Group=iotserver
+WorkingDirectory=/opt/iot-pi-server
+ExecStart=/opt/iot-pi-server/pi_server
+Environment=GATEWAY_IP=192.168.4.1
+Environment=GATEWAY_PORT=5000
+Environment=HTTP_PORT=8081
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
