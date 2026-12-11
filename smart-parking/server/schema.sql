@@ -7,14 +7,6 @@ CREATE TABLE IF NOT EXISTS slots(
     updated_at TEXT NOT NULL,
     PRIMARY KEY(node_id, slot_id)
 );
-CREATE TABLE IF NOT EXISTS slot_history(
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    node_id INTEGER NOT NULL,
-    slot_id INTEGER NOT NULL,
-    state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 2),
-    changed_at TEXT NOT NULL,
-    message_id INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS rfid_events(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     node_id INTEGER NOT NULL,

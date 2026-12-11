@@ -116,13 +116,13 @@ try:
 
     g.sendall(frame(1, 45, 0x0101, b"\x01\x02"))
     assert recvframe(g)[1] == 3
-    print("PASS repeated slot state does not create history entry")
+    print("PASS repeated slot state accepted")
 
     g.sendall(frame(2, 43, 0x0101, bytes([4, 0xDE, 0xAD, 0xBE, 0xEF, 1])))
     assert recvframe(g)[1] == 3
     print("PASS RFID event persisted and ACKed")
 
-    for path in ("/api/slots", "/api/slots/history", "/api/events", "/api/settings", "/health"):
+    for path in ("/api/slots", "/api/events", "/api/settings", "/health"):
         status, body = http_request("GET", path)
         assert status == 200
         print("PASS HTTP " + path)
@@ -136,9 +136,7 @@ try:
         "node_id": 257, "slot_id": 1, "state": 2
     }
     assert isinstance(slots[0]["updated_at"], str)
-    slot_history = json.loads(http_request("GET", "/api/slots/history")[1])
-    assert len(slot_history) == 2
-    assert [(entry["state"], entry["message_id"]) for entry in reversed(slot_history)] == [(1, 42), (2, 44)]
+    assert http_request("GET", "/api/slots/history")[0] == 404
     events = json.loads(http_request("GET", "/api/events")[1])
     assert len(events) == 1 and events[0]["uid"] == "DEADBEEF" and events[0]["message_id"] == 43
 
@@ -163,7 +161,6 @@ try:
 
     con = sqlite3.connect(DB)
     assert con.execute("select state from slots where node_id=257 and slot_id=1").fetchone() == (2,)
-    assert con.execute("select count(*) from slot_history").fetchone() == (2,)
     assert con.execute("select count(*) from rfid_events").fetchone() == (0,)
     assert con.execute("select count(*) from message_dedup").fetchone() == (4,)
     assert con.execute("select name from lot_names where node_id=257").fetchone() == ('Bãi "Khu B"',)

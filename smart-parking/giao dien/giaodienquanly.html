@@ -1708,7 +1708,9 @@
     function persistRfidHistory() {
       try {
         localStorage.setItem(STORAGE_KEYS.RFID_LOGS, JSON.stringify(rfidHistory));
-      } catch (e) {}
+      } catch (error) {
+        console.warn('Không thể lưu rfidHistory vào localStorage:', error);
+      }
     }
 
     function parseIntSafe(val, fallback = 0) {
