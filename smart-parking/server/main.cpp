@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -15,10 +16,13 @@
 #include <ctime>
 #include <iomanip>
 #include <iostream>
+#include <fstream>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <cctype>
 #include <vector>
 
 using namespace iot;
@@ -223,57 +227,453 @@ int create_listener(int port) {
     return fd;
 }
 
-std::string query_json(const char* sql) {
+std::string json_escape(const std::string& value) {
     std::ostringstream out;
-    sqlite3_stmt*      s = nullptr;
-    sqlite3_prepare_v2(db, sql, -1, &s, nullptr);
+    for (unsigned char ch : value) {
+        switch (ch) {
+        case '"': out << "\\\""; break;
+        case '\\': out << "\\\\"; break;
+        case '\b': out << "\\b"; break;
+        case '\f': out << "\\f"; break;
+        case '\n': out << "\\n"; break;
+        case '\r': out << "\\r"; break;
+        case '\t': out << "\\t"; break;
+        default:
+            if (ch < 0x20) {
+                out << "\\u" << std::hex << std::setw(4) << std::setfill('0')
+                    << static_cast<int>(ch) << std::dec;
+            } else {
+                out << static_cast<char>(ch);
+            }
+        }
+    }
+    return out.str();
+}
+
+bool query_json(const char* sql, std::string& result) {
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(db, sql, -1, &s, nullptr) != SQLITE_OK) return false;
+    std::ostringstream out;
     out << "[";
     bool first = true;
-    while (sqlite3_step(s) == SQLITE_ROW) {
+    int step = SQLITE_OK;
+    while ((step = sqlite3_step(s)) == SQLITE_ROW) {
         if (!first) out << ",";
         first = false;
         out << "{";
         for (int i = 0; i < sqlite3_column_count(s); ++i) {
             if (i) out << ",";
-            const char*          name = sqlite3_column_name(s, i);
-            const unsigned char* val  = sqlite3_column_text(s, i);
-            out << "\"" << name << "\":\"" << (val ? reinterpret_cast<const char*>(val) : "") << "\"";
+            const char* name = sqlite3_column_name(s, i);
+            out << "\"" << json_escape(name ? name : "") << "\":";
+            switch (sqlite3_column_type(s, i)) {
+            case SQLITE_INTEGER:
+                out << sqlite3_column_int64(s, i);
+                break;
+            case SQLITE_FLOAT:
+                out << std::setprecision(15) << sqlite3_column_double(s, i);
+                break;
+            default: {
+                const unsigned char* text = sqlite3_column_text(s, i);
+                out << "\"" << json_escape(text ? reinterpret_cast<const char*>(text) : "") << "\"";
+                break;
+            }
+            }
         }
         out << "}";
     }
     sqlite3_finalize(s);
+    if (step != SQLITE_DONE) return false;
     out << "]";
-    return out.str();
+    result = out.str();
+    return true;
+}
+
+bool parse_json_string(const std::string& text, size_t& pos, std::string& value) {
+    if (pos >= text.size() || text[pos++] != '"') return false;
+    value.clear();
+    while (pos < text.size()) {
+        const unsigned char ch = static_cast<unsigned char>(text[pos++]);
+        if (ch == '"') return true;
+        if (ch < 0x20) return false;
+        if (ch != '\\') {
+            value.push_back(static_cast<char>(ch));
+            continue;
+        }
+        if (pos >= text.size()) return false;
+        const char escaped = text[pos++];
+        switch (escaped) {
+        case '"': value.push_back('"'); break;
+        case '\\': value.push_back('\\'); break;
+        case '/': value.push_back('/'); break;
+        case 'b': value.push_back('\b'); break;
+        case 'f': value.push_back('\f'); break;
+        case 'n': value.push_back('\n'); break;
+        case 'r': value.push_back('\r'); break;
+        case 't': value.push_back('\t'); break;
+        case 'u': {
+            auto read_code_unit = [&text, &pos](uint32_t& code) {
+                if (pos + 4 > text.size()) return false;
+                code = 0;
+                for (int i = 0; i < 4; ++i) {
+                    const char digit = text[pos++];
+                    code <<= 4;
+                    if (digit >= '0' && digit <= '9') code |= static_cast<uint32_t>(digit - '0');
+                    else if (digit >= 'a' && digit <= 'f') code |= static_cast<uint32_t>(digit - 'a' + 10);
+                    else if (digit >= 'A' && digit <= 'F') code |= static_cast<uint32_t>(digit - 'A' + 10);
+                    else return false;
+                }
+                return true;
+            };
+            uint32_t code = 0;
+            if (!read_code_unit(code)) return false;
+            if (code >= 0xD800 && code <= 0xDBFF) {
+                if (pos + 2 > text.size() || text[pos++] != '\\' || text[pos++] != 'u') return false;
+                uint32_t low = 0;
+                if (!read_code_unit(low) || low < 0xDC00 || low > 0xDFFF) return false;
+                code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+            } else if (code >= 0xDC00 && code <= 0xDFFF) {
+                return false;
+            }
+            if (code <= 0x7F) value.push_back(static_cast<char>(code));
+            else if (code <= 0x7FF) {
+                value.push_back(static_cast<char>(0xC0 | (code >> 6)));
+                value.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+            } else if (code <= 0xFFFF) {
+                value.push_back(static_cast<char>(0xE0 | (code >> 12)));
+                value.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3F)));
+                value.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+            } else {
+                value.push_back(static_cast<char>(0xF0 | (code >> 18)));
+                value.push_back(static_cast<char>(0x80 | ((code >> 12) & 0x3F)));
+                value.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3F)));
+                value.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+            }
+            break;
+        }
+        default: return false;
+        }
+    }
+    return false;
+}
+
+bool parse_json_object(const std::string& text, std::map<std::string, std::string>& fields) {
+    size_t pos = 0;
+    auto skip_space = [&text, &pos]() {
+        while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos]))) ++pos;
+    };
+    skip_space();
+    if (pos >= text.size() || text[pos++] != '{') return false;
+    skip_space();
+    if (pos < text.size() && text[pos] == '}') {
+        ++pos;
+        skip_space();
+        return pos == text.size();
+    }
+    while (pos < text.size()) {
+        std::string key;
+        if (!parse_json_string(text, pos, key)) return false;
+        skip_space();
+        if (pos >= text.size() || text[pos++] != ':') return false;
+        skip_space();
+        std::string value;
+        if (pos < text.size() && text[pos] == '"') {
+            if (!parse_json_string(text, pos, value)) return false;
+        } else {
+            const size_t start = pos;
+            if (pos < text.size() && text[pos] == '-') ++pos;
+            while (pos < text.size() && std::isdigit(static_cast<unsigned char>(text[pos]))) ++pos;
+            if (pos == start || (text[start] == '-' && pos == start + 1)) return false;
+            value = text.substr(start, pos - start);
+        }
+        if (!fields.emplace(key, value).second) return false;
+        skip_space();
+        if (pos < text.size() && text[pos] == '}') {
+            ++pos;
+            skip_space();
+            return pos == text.size();
+        }
+        if (pos >= text.size() || text[pos++] != ',') return false;
+        skip_space();
+    }
+    return false;
+}
+
+std::string trim(std::string value) {
+    const size_t first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    const size_t last = value.find_last_not_of(" \t\r\n");
+    return value.substr(first, last - first + 1);
+}
+
+struct HttpRequest {
+    std::string method;
+    std::string target;
+    std::string body;
+};
+
+bool read_http_request(int fd, HttpRequest& request) {
+    constexpr size_t MAX_HEADER_SIZE = 16384;
+    constexpr size_t MAX_BODY_SIZE = 65536;
+    std::string data;
+    char chunk[4096];
+    size_t header_end = std::string::npos;
+    while ((header_end = data.find("\r\n\r\n")) == std::string::npos) {
+        if (data.size() >= MAX_HEADER_SIZE) return false;
+        const ssize_t count = recv(fd, chunk, sizeof(chunk), 0);
+        if (count <= 0) return false;
+        data.append(chunk, static_cast<size_t>(count));
+    }
+
+    std::istringstream headers(data.substr(0, header_end));
+    std::string line;
+    if (!std::getline(headers, line)) return false;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::istringstream request_line(line);
+    std::string version;
+    if (!(request_line >> request.method >> request.target >> version) ||
+        version.compare(0, 5, "HTTP/") != 0) return false;
+
+    size_t content_length = 0;
+    while (std::getline(headers, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos) return false;
+        std::string name = line.substr(0, colon);
+        std::transform(name.begin(), name.end(), name.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        const std::string value = trim(line.substr(colon + 1));
+        if (name == "content-length") {
+            try {
+                size_t used = 0;
+                const unsigned long long parsed = std::stoull(value, &used);
+                if (used != value.size() || parsed > MAX_BODY_SIZE) return false;
+                content_length = static_cast<size_t>(parsed);
+            } catch (const std::exception&) {
+                return false;
+            }
+        } else if (name == "transfer-encoding") {
+            return false;
+        }
+    }
+
+    const size_t body_start = header_end + 4;
+    while (data.size() - body_start < content_length) {
+        const ssize_t count = recv(fd, chunk, sizeof(chunk), 0);
+        if (count <= 0) return false;
+        data.append(chunk, static_cast<size_t>(count));
+    }
+    request.body = data.substr(body_start, content_length);
+    return true;
+}
+
+struct HttpResponse {
+    int status = 200;
+    std::string type = "application/json; charset=utf-8";
+    std::string body;
+};
+
+void respond_json(HttpResponse& response, int status, const std::string& body) {
+    response.status = status;
+    response.body = body;
+}
+
+bool get_settings_json(std::string& result) {
+    sqlite3_stmt* s = nullptr;
+    if (sqlite3_prepare_v2(db, "SELECT node_id,name FROM lot_names ORDER BY node_id", -1, &s, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    std::ostringstream lots;
+    lots << "{";
+    bool first = true;
+    int step = SQLITE_OK;
+    while ((step = sqlite3_step(s)) == SQLITE_ROW) {
+        if (!first) lots << ",";
+        first = false;
+        const std::string node = std::to_string(sqlite3_column_int(s, 0));
+        const unsigned char* name = sqlite3_column_text(s, 1);
+        lots << "\"" << node << "\":\"" << json_escape(name ? reinterpret_cast<const char*>(name) : "") << "\"";
+    }
+    sqlite3_finalize(s);
+    if (step != SQLITE_DONE) return false;
+    lots << "}";
+
+    if (sqlite3_prepare_v2(db, "SELECT uid,plate FROM uid_plates ORDER BY uid", -1, &s, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    std::ostringstream plates;
+    plates << "{";
+    first = true;
+    while ((step = sqlite3_step(s)) == SQLITE_ROW) {
+        if (!first) plates << ",";
+        first = false;
+        const unsigned char* uid = sqlite3_column_text(s, 0);
+        const unsigned char* plate = sqlite3_column_text(s, 1);
+        plates << "\"" << json_escape(uid ? reinterpret_cast<const char*>(uid) : "") << "\":\""
+               << json_escape(plate ? reinterpret_cast<const char*>(plate) : "") << "\"";
+    }
+    sqlite3_finalize(s);
+    if (step != SQLITE_DONE) return false;
+    plates << "}";
+    result = "{\"lot_names\":" + lots.str() + ",\"uid_plates\":" + plates.str() + "}";
+    return true;
+}
+
+bool update_lot_name(const std::map<std::string, std::string>& fields, bool& invalid) {
+    invalid = true;
+    const auto node_field = fields.find("node_id");
+    const auto name_field = fields.find("name");
+    if (node_field == fields.end() || name_field == fields.end()) return false;
+    char* end = nullptr;
+    const long node_id = std::strtol(node_field->second.c_str(), &end, 10);
+    if (!end || *end != '\0' || node_id < 0x0100 || node_id > 0xFFFE) return false;
+    const std::string name = trim(name_field->second);
+    if (name.size() > 128) return false;
+    invalid = false;
+
+    sqlite3_stmt* s = nullptr;
+    const char* sql = name.empty()
+        ? "DELETE FROM lot_names WHERE node_id=?"
+        : "INSERT INTO lot_names(node_id,name) VALUES(?,?) ON CONFLICT(node_id) DO UPDATE SET name=excluded.name";
+    if (sqlite3_prepare_v2(db, sql, -1, &s, nullptr) != SQLITE_OK) return false;
+    sqlite3_bind_int(s, 1, static_cast<int>(node_id));
+    if (!name.empty()) sqlite3_bind_text(s, 2, name.c_str(), -1, SQLITE_TRANSIENT);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    return ok;
+}
+
+bool update_uid_plate(const std::map<std::string, std::string>& fields, bool& invalid) {
+    invalid = true;
+    const auto uid_field = fields.find("uid");
+    const auto plate_field = fields.find("plate");
+    if (uid_field == fields.end() || plate_field == fields.end()) return false;
+    std::string uid = uid_field->second;
+    std::transform(uid.begin(), uid.end(), uid.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    if ((uid.size() != 8 && uid.size() != 14 && uid.size() != 20) ||
+        !std::all_of(uid.begin(), uid.end(), [](unsigned char ch) { return std::isxdigit(ch) != 0; })) {
+        return false;
+    }
+    const std::string plate = trim(plate_field->second);
+    if (plate.size() > 32) return false;
+    invalid = false;
+
+    sqlite3_stmt* s = nullptr;
+    const char* sql = plate.empty()
+        ? "DELETE FROM uid_plates WHERE uid=?"
+        : "INSERT INTO uid_plates(uid,plate) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET plate=excluded.plate";
+    if (sqlite3_prepare_v2(db, sql, -1, &s, nullptr) != SQLITE_OK) return false;
+    sqlite3_bind_text(s, 1, uid.c_str(), -1, SQLITE_TRANSIENT);
+    if (!plate.empty()) sqlite3_bind_text(s, 2, plate.c_str(), -1, SQLITE_TRANSIENT);
+    const bool ok = sqlite3_step(s) == SQLITE_DONE;
+    sqlite3_finalize(s);
+    return ok;
+}
+
+bool read_dashboard(std::string& html) {
+    const char* configured = std::getenv("DASHBOARD_FILE");
+    std::vector<std::string> candidates;
+    if (configured && *configured) candidates.emplace_back(configured);
+    else {
+        candidates.emplace_back("../giao dien/giaodienquanly.html");
+        candidates.emplace_back("giao dien/giaodienquanly.html");
+        candidates.emplace_back("giaodienquanly.html");
+    }
+    for (const std::string& path : candidates) {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) continue;
+        std::ostringstream content;
+        content << file.rdbuf();
+        if (!file.good() && !file.eof()) return false;
+        html = content.str();
+        return true;
+    }
+    return false;
+}
+
+HttpResponse handle_http_request(const HttpRequest& request) {
+    HttpResponse response;
+    std::string path = request.target.substr(0, request.target.find('?'));
+    if (request.method == "GET" && path == "/health") {
+        response.body = "{\"status\":\"ok\",\"service\":\"iot-pi-server\"}";
+    } else if (request.method == "GET" && path == "/") {
+        if (!read_dashboard(response.body)) {
+            std::cerr << "Dashboard file not found; configure DASHBOARD_FILE\n";
+            respond_json(response, 500, "{\"error\":\"dashboard_not_configured\"}");
+        } else {
+            response.type = "text/html; charset=utf-8";
+        }
+    } else if (request.method == "GET" && path == "/api/slots") {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!query_json("SELECT node_id,slot_id,state,updated_at FROM slots ORDER BY node_id,slot_id", response.body)) {
+            respond_json(response, 500, "{\"error\":\"database_query_failed\"}");
+        }
+    } else if (request.method == "GET" && path == "/api/events") {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!query_json("SELECT id,node_id,uid,event_type,received_at,message_id FROM rfid_events ORDER BY id DESC", response.body)) {
+            respond_json(response, 500, "{\"error\":\"database_query_failed\"}");
+        }
+    } else if (request.method == "GET" && path == "/api/settings") {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!get_settings_json(response.body)) {
+            respond_json(response, 500, "{\"error\":\"database_query_failed\"}");
+        }
+    } else if (request.method == "PUT" && (path == "/api/lot-names" || path == "/api/uid-plates")) {
+        std::map<std::string, std::string> fields;
+        if (!parse_json_object(request.body, fields)) {
+            respond_json(response, 400, "{\"error\":\"invalid_json\"}");
+        } else {
+            std::lock_guard<std::mutex> lock(db_mutex);
+            bool invalid = false;
+            const bool ok = path == "/api/lot-names"
+                ? update_lot_name(fields, invalid)
+                : update_uid_plate(fields, invalid);
+            if (ok) response.body = "{\"status\":\"ok\"}";
+            else if (invalid) respond_json(response, 400, "{\"error\":\"invalid_setting\"}");
+            else respond_json(response, 500, "{\"error\":\"setting_update_failed\"}");
+        }
+    } else if (request.method == "DELETE" && path == "/api/events") {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        const bool ok = exec_sql("BEGIN IMMEDIATE; DELETE FROM rfid_events; DELETE FROM sqlite_sequence WHERE name='rfid_events'; COMMIT;");
+        if (ok) response.body = "{\"status\":\"ok\"}";
+        else {
+            exec_sql("ROLLBACK;");
+            respond_json(response, 500, "{\"error\":\"database_delete_failed\"}");
+        }
+    } else if (path == "/api/slots" || path == "/api/events" || path == "/api/settings" ||
+               path == "/api/lot-names" || path == "/api/uid-plates" ||
+               path == "/health" || path == "/") {
+        respond_json(response, 405, "{\"error\":\"method_not_allowed\"}");
+    } else {
+        respond_json(response, 404, "{\"error\":\"not_found\"}");
+    }
+    return response;
+}
+
+void send_http_response(int fd, const HttpResponse& response) {
+    const char* reason = response.status == 200 ? "OK" :
+                         response.status == 400 ? "Bad Request" :
+                         response.status == 404 ? "Not Found" :
+                         response.status == 405 ? "Method Not Allowed" :
+                         "Internal Server Error";
+    const std::string headers = "HTTP/1.1 " + std::to_string(response.status) + " " + reason +
+        "\r\nContent-Type: " + response.type +
+        "\r\nContent-Length: " + std::to_string(response.body.size()) +
+        "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+    write_exact(fd, reinterpret_cast<const uint8_t*>(headers.data()), headers.size());
+    write_exact(fd, reinterpret_cast<const uint8_t*>(response.body.data()), response.body.size());
 }
 
 void http_client(int fd) {
     set_socket_timeout(fd, 2);
-    char buf[2048]{};
-    recv(fd, buf, sizeof(buf) - 1, 0);
-    const std::string req(buf);
-
-    std::string body = "{\"status\":\"ok\",\"service\":\"iot-pi-server\"}";
-    std::string type = "application/json";
-
-    if (req.find("GET /api/slots") != std::string::npos) {
-        std::lock_guard<std::mutex> lock(db_mutex);
-        body = query_json("SELECT node_id,slot_id,state,updated_at FROM slots ORDER BY node_id,slot_id");
-    } else if (req.find("GET /api/events") != std::string::npos) {
-        std::lock_guard<std::mutex> lock(db_mutex);
-        body = query_json("SELECT id,node_id,uid,event_type,received_at,message_id FROM rfid_events ORDER BY id DESC LIMIT 100");
-    } else if (req.find("GET / ") != std::string::npos) {
-        body = "<!doctype html><html><head><meta charset='utf-8'><title>IoT Parking Server</title></head>"
-               "<body><h1>IoT Parking Server</h1><p>Local API</p><ul>"
-               "<li><a href='/api/slots'>Slots</a></li>"
-               "<li><a href='/api/events'>RFID events</a></li>"
-               "<li><a href='/health'>Health</a></li></ul></body></html>";
-        type = "text/html";
+    HttpRequest request;
+    HttpResponse response;
+    if (!read_http_request(fd, request)) {
+        respond_json(response, 400, "{\"error\":\"invalid_http_request\"}");
+    } else {
+        response = handle_http_request(request);
     }
-
-    const std::string response = "HTTP/1.1 200 OK\r\nContent-Type: " + type +
-                                 "\r\nContent-Length: " + std::to_string(body.size()) +
-                                 "\r\nConnection: close\r\n\r\n" + body;
-    write_exact(fd, reinterpret_cast<const uint8_t*>(response.data()), response.size());
+    send_http_response(fd, response);
     close(fd);
 }
 
@@ -312,7 +712,7 @@ int main() {
         return 1;
     }
 
-    exec_sql(
+    if (!exec_sql(
         "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;"
         "CREATE TABLE IF NOT EXISTS slots("
         " node_id INTEGER NOT NULL, slot_id INTEGER NOT NULL,"
@@ -326,7 +726,14 @@ int main() {
         " node_id INTEGER NOT NULL, message_id INTEGER NOT NULL,"
         " type INTEGER NOT NULL, payload BLOB NOT NULL,"
         " received_at TEXT NOT NULL, PRIMARY KEY(node_id,message_id));"
-    );
+        "CREATE TABLE IF NOT EXISTS lot_names("
+        " node_id INTEGER PRIMARY KEY, name TEXT NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS uid_plates("
+        " uid TEXT PRIMARY KEY, plate TEXT NOT NULL);"
+    )) {
+        sqlite3_close(db);
+        return 1;
+    }
 
     const int         http_port    = std::getenv("HTTP_PORT")    ? std::atoi(std::getenv("HTTP_PORT"))    : 8081;
     const std::string gateway_ip   = std::getenv("GATEWAY_IP")   ? std::getenv("GATEWAY_IP")              : "192.168.4.1";

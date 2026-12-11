@@ -12,6 +12,7 @@ ExecStart=/opt/iot-pi-server/pi_server
 Environment=GATEWAY_IP=192.168.4.1
 Environment=GATEWAY_PORT=5000
 Environment=HTTP_PORT=8081
+Environment=DASHBOARD_FILE=/opt/iot-pi-server/giaodienquanly.html
 Restart=on-failure
 RestartSec=3
 

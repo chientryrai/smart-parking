@@ -23,3 +23,11 @@ CREATE TABLE IF NOT EXISTS message_dedup(
     received_at TEXT NOT NULL,
     PRIMARY KEY(node_id, message_id)
 );
+CREATE TABLE IF NOT EXISTS lot_names(
+    node_id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS uid_plates(
+    uid TEXT PRIMARY KEY,
+    plate TEXT NOT NULL
+);

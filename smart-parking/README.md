@@ -62,10 +62,14 @@ GATEWAY_IP=192.168.4.1 GATEWAY_PORT=5000 HTTP_PORT=8081 ./pi_server
 ```
 
 **API HTTP (mặc định cổng 8081):**
+- `GET /` — giao diện quản lý (không bao gồm camera)
 - `GET /health`
 - `GET /api/slots`
 - `GET /api/events`
-- `GET /`
+- `GET /api/settings` — tên bãi và biển số gán theo UID
+- `PUT /api/lot-names` với JSON `{"node_id":257,"name":"Bãi Khu B"}` (tên rỗng để xóa)
+- `PUT /api/uid-plates` với JSON `{"uid":"A1B2C3D4","plate":"59-X1 882.91"}` (biển số rỗng để xóa)
+- `DELETE /api/events` — xóa toàn bộ lịch sử RFID sau khi xác nhận trên giao diện
 
 ## 3. Kiểm thử tích hợp đầu-cuối
 
@@ -76,3 +80,7 @@ python3 tests_e2e/integration_test.py
 # Hoặc giả lập Server phản hồi ACK cho Gateway (không ghi DB)
 python3 tests_e2e/pi_ack_emulator.py
 ```
+
+Giao diện được cài cùng server tại `http://<pi-ip>:8081/`; tên bãi và biển số
+được lưu trong SQLite nên dùng chung giữa các trình duyệt. Trạng thái chỗ đỗ
+chỉ đọc từ cảm biến, còn chức năng camera sẽ được bổ sung sau.

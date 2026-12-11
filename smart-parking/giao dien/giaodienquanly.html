@@ -1,0 +1,2882 @@
+ <!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Quản Lý Bãi Đỗ Xe &amp; RFID</title>
+  <style>
+    /* ==================== THIẾT LẬP CƠ BẢN & BIẾN MÀU (TRẮNG - XANH NAVY - ĐỎ) ==================== */
+    :root {
+      --bg-page: #F4F7FB;
+      --bg-card: #FFFFFF;
+      --border-color: #CBD5E1;
+      --text-main: #0F296D;
+      --text-body: #1E293B;
+      --text-muted: #475569;
+      --text-light: #64748B;
+      --navy-main: #0F296D;
+      --navy-dark: #091947;
+      --navy-bg: #EEF3FB;
+      --navy-border: #B6C6E8;
+      --red-main: #D9232E;
+      --red-dark: #991B1B;
+      --red-bg: #FEF2F2;
+      --red-border: #FECACA;
+      --radius-card: 0px;
+      --radius-sm: 0px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-page);
+      color: var(--text-body);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ==================== 1. HEADER TỐI GIẢN ==================== */
+    .app-header {
+      background-color: var(--navy-main);
+      border-bottom: 3px solid var(--red-main);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .container {
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    .header-inner {
+      padding-top: 14px;
+      padding-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-logo {
+      width: 52px;
+      height: 60px;
+      border-radius: var(--radius-sm);
+      background-color: #FFFFFF;
+      border: 1px solid #FFFFFF;
+      padding: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .brand-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #FFFFFF;
+      line-height: 1.25;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: #DCE6F7;
+    }
+
+    .clock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--navy-main);
+      background-color: #FFFFFF;
+      border: 1px solid #FFFFFF;
+      padding: 7px 12px;
+      border-radius: var(--radius-card);
+      font-family: var(--font-mono);
+      font-weight: 700;
+    }
+
+    /* ==================== THÔNG BÁO TOAST ==================== */
+    .toast-wrap {
+      padding-top: 14px;
+    }
+
+    .toast-box {
+      background-color: var(--bg-card);
+      border: 1px solid var(--navy-main);
+      border-left: 4px solid var(--red-main);
+      border-radius: var(--radius-card);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    .toast-msg {
+      font-weight: 600;
+      color: var(--navy-main);
+    }
+
+    .toast-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* ==================== NỘI DUNG CHÍNH ==================== */
+    .main-content {
+      flex: 1;
+      padding-top: 24px;
+      padding-bottom: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-top: 3px solid var(--navy-main);
+      border-radius: var(--radius-card);
+      padding: 20px;
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--navy-main);
+    }
+
+    .card-subtitle {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ==================== 2. HAI THẺ TỔNG QUAN ==================== */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 960px) {
+      .overview-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .overview-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .badge-live {
+      padding: 4px 10px;
+      border-radius: 0px;
+      font-size: 12px;
+      font-weight: 700;
+      background-color: var(--red-bg);
+      color: var(--red-main);
+      border: 1px solid var(--red-border);
+    }
+
+    .badge-live.connected {
+      background-color: #ECFDF5;
+      color: #047857;
+      border-color: #A7F3D0;
+    }
+
+    /* Thẻ 1: Donut Chart */
+    .donut-layout {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 8px 0;
+    }
+
+    @media (max-width: 560px) {
+      .donut-layout {
+        flex-direction: column;
+        gap: 18px;
+      }
+    }
+
+    .donut-box {
+      position: relative;
+      width: 160px;
+      height: 160px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .donut-svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    .donut-arc {
+      transition: stroke-dasharray 0.45s ease, stroke-dashoffset 0.45s ease;
+    }
+
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .donut-center-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-light);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .donut-center-value {
+      font-family: var(--font-mono);
+      font-size: 30px;
+      font-weight: 700;
+      color: var(--navy-main);
+      line-height: 1.15;
+    }
+
+    .donut-stats {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-color);
+      background-color: #FFFFFF;
+    }
+
+    .stat-row.is-empty {
+      background-color: var(--navy-bg);
+      border-color: var(--navy-border);
+    }
+
+    .stat-row.is-occupied {
+      background-color: #B91C1C;
+      border-color: #991B1B;
+    }
+
+    .stat-label-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-body);
+    }
+
+    .stat-row.is-empty .stat-label-group {
+      color: var(--navy-main);
+    }
+
+    .stat-row.is-occupied .stat-label-group {
+      color: #FFFFFF;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 0px;
+      flex-shrink: 0;
+    }
+
+    .stat-val-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .stat-num {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-body);
+    }
+
+    .stat-row.is-empty .stat-num {
+      color: var(--navy-main);
+    }
+
+    .stat-row.is-occupied .stat-num {
+      color: #FFFFFF;
+    }
+
+    .stat-pct {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      background-color: #FFFFFF;
+      border: 1px solid var(--border-color);
+    }
+
+    /* Thẻ 2: Biểu đồ lưu lượng xe */
+    .traffic-title-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .traffic-badge {
+      padding: 2px 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      background-color: var(--navy-bg);
+      color: var(--navy-main);
+      border: 1px solid var(--navy-border);
+    }
+
+    .segmented-control {
+      display: inline-flex;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-page);
+    }
+
+    .chart-mode-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      border: none;
+      background-color: transparent;
+      color: var(--text-muted);
+      transition: all 0.15s ease;
+    }
+
+    .chart-mode-btn:hover {
+      color: var(--navy-main);
+      background-color: var(--navy-bg);
+    }
+
+    .chart-mode-btn.active {
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .chart-area {
+      position: relative;
+      flex: 1;
+      min-height: 190px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: 0;
+      right: 0;
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+      padding: 5px 10px;
+      font-size: 11px;
+      border: 1px solid var(--navy-dark);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .chart-svg-wrap {
+      width: 100%;
+      height: 190px;
+    }
+
+    .bar-group:hover .bar-rect {
+      fill: var(--red-main);
+    }
+
+    /* ==================== 3. TRẠNG THÁI ĐỖ CỦA MỖI BÃI ==================== */
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .lots-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 1024px) {
+      .lots-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .lots-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .lot-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-top: 3px solid var(--navy-main);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .lot-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .lot-name-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 3px 6px;
+      margin-left: -6px;
+      text-align: left;
+      color: var(--navy-main);
+    }
+
+    .lot-name-btn:hover {
+      background-color: var(--navy-bg);
+      border-color: var(--navy-border);
+    }
+
+    .lot-name-text {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--navy-main);
+    }
+
+    .lot-node-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-light);
+    }
+
+    .lot-edit-icon {
+      font-size: 12px;
+      color: var(--text-light);
+    }
+
+    .lot-rename-input {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--navy-main);
+      background-color: #FFFFFF;
+      border: 1.5px solid var(--navy-main);
+      padding: 4px 8px;
+      width: 180px;
+      outline: none;
+    }
+
+    .lot-badge {
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .lot-badge.avail {
+      background-color: var(--navy-bg);
+      color: var(--navy-main);
+      border: 1px solid var(--navy-border);
+    }
+
+    .lot-badge.full {
+      background-color: #B91C1C;
+      color: #FFFFFF;
+      border: 1px solid #991B1B;
+    }
+
+    .slots-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .slot-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 6px;
+      border: 1px solid var(--border-color);
+      text-align: center;
+      transition: transform 0.1s ease;
+    }
+
+    .slot-tile:hover {
+      transform: translateY(-1px);
+    }
+
+    .slot-tile.empty {
+      background-color: #FFFFFF;
+      border-color: var(--navy-border);
+    }
+
+    .slot-tile.occupied {
+      background-color: #B91C1C;
+      border-color: #991B1B;
+    }
+
+    .slot-num {
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .slot-tile.empty .slot-num {
+      color: var(--navy-main);
+    }
+
+    .slot-tile.occupied .slot-num {
+      color: #FFFFFF;
+    }
+
+    .slot-icon {
+      margin: 7px 0;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-sm);
+      background-color: #FFFFFF;
+      border: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .slot-tile.empty .slot-icon {
+      background-color: var(--navy-bg);
+      color: var(--navy-main);
+      border-color: var(--navy-border);
+    }
+
+    .slot-tile.occupied .slot-icon {
+      background-color: #FFFFFF;
+      color: #B91C1C;
+      border-color: #FFFFFF;
+    }
+
+    .slot-state-label {
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .slot-tile.empty .slot-state-label {
+      color: var(--navy-main);
+    }
+
+    .slot-tile.occupied .slot-state-label {
+      color: #FFFFFF;
+    }
+
+    .slot-time {
+      font-size: 10px;
+      margin-top: 2px;
+      line-height: 1.2;
+    }
+
+    .slot-tile.empty .slot-time {
+      color: var(--navy-main);
+      opacity: 0.85;
+    }
+
+    .slot-tile.occupied .slot-time {
+      color: #FEE2E2;
+      opacity: 0.95;
+    }
+
+    /* ==================== 4. TRUY VẤN DỮ LIỆU & BẢNG LỊCH SỬ ==================== */
+    .query-toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-card);
+      font-size: 12px;
+      font-weight: 600;
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+      border: 1px solid var(--navy-main);
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--navy-dark);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: var(--radius-card);
+      font-size: 12px;
+      font-weight: 500;
+      background-color: #FFFFFF;
+      color: var(--navy-main);
+      border: 1px solid var(--border-color);
+      transition: all 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--navy-bg);
+      border-color: var(--navy-main);
+    }
+
+    .btn-danger-ghost {
+      color: var(--red-main);
+      border-color: var(--red-border);
+    }
+
+    .btn-danger-ghost:hover {
+      color: #FFFFFF;
+      border-color: var(--red-main);
+      background-color: var(--red-main);
+    }
+
+    /* Hộp bộ lọc 4 tiêu chí */
+    .filter-box {
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .filter-grid-4 {
+      display: grid;
+      grid-template-columns: 2.3fr 2.5fr 4.7fr 2.5fr;
+      gap: 12px;
+      align-items: end;
+    }
+
+    @media (max-width: 1120px) {
+      .filter-grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      .filter-grid-4 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--navy-main);
+      margin-bottom: 6px;
+    }
+
+    .input-wrap {
+      position: relative;
+    }
+
+    .text-input, .select-input {
+      width: 100%;
+      background-color: #FFFFFF;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--text-body);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .text-input:focus, .select-input:focus {
+      border-color: var(--navy-main);
+    }
+
+    .input-mono-upper {
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      padding-right: 30px;
+    }
+
+    .input-mono-upper::placeholder {
+      font-family: var(--font-sans);
+      text-transform: none;
+      color: var(--text-light);
+    }
+
+    .clear-input-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 20px;
+      height: 20px;
+      border-radius: 0px;
+      border: none;
+      background-color: var(--red-bg);
+      color: var(--red-main);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .clear-input-btn:hover {
+      background-color: var(--red-main);
+      color: #FFFFFF;
+    }
+
+    .datetime-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .datetime-pair {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .filter-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .quick-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .quick-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    .quick-date-btn {
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border-color);
+      background-color: #FFFFFF;
+      color: var(--text-body);
+      transition: all 0.15s ease;
+    }
+
+    .quick-date-btn:hover {
+      background-color: var(--navy-bg);
+      color: var(--navy-main);
+      border-color: var(--navy-border);
+    }
+
+    .quick-date-btn.active {
+      border-color: var(--navy-main);
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .filter-summary-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Bảng kết quả */
+    .table-card {
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12px;
+    }
+
+    thead tr {
+      background-color: var(--navy-bg);
+      border-bottom: 2px solid var(--navy-main);
+      color: var(--navy-main);
+      font-weight: 700;
+    }
+
+    th, td {
+      padding: 12px 14px;
+      white-space: nowrap;
+    }
+
+    tbody tr.session-row {
+      background-color: #FFFFFF;
+      border-bottom: 1px solid #E2E8F0;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    tbody tr.session-row:hover {
+      background-color: #F8FAFC;
+    }
+
+    /* Thẻ Mã thẻ UID */
+    .uid-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background-color: var(--navy-bg);
+      color: var(--navy-main);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      border: 1px solid var(--navy-border);
+    }
+
+    .uid-pill:hover {
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+    }
+
+    /* Thẻ Biển số xe Việt Nam */
+    .plate-cell-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .plate-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 0px;
+      background-color: #FFFFFF;
+      color: var(--navy-main);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.03em;
+      border: 1.5px solid var(--navy-main);
+    }
+
+    .plate-badge:hover {
+      background-color: var(--red-bg);
+      border-color: var(--red-main);
+      color: var(--red-main);
+    }
+
+    .plate-badge.unassigned {
+      border: 1px dashed var(--navy-border);
+      background-color: var(--bg-page);
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-weight: 500;
+      letter-spacing: normal;
+    }
+
+    .plate-badge.unassigned:hover {
+      border-color: var(--navy-main);
+      color: var(--navy-main);
+      background-color: var(--navy-bg);
+    }
+
+    .plate-edit-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 0px;
+      border: 1px solid var(--border-color);
+      background-color: #FFFFFF;
+      color: var(--text-muted);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.12s ease;
+    }
+
+    .plate-edit-btn:hover {
+      border-color: var(--navy-main);
+      color: var(--navy-main);
+      background-color: var(--navy-bg);
+    }
+
+    .plate-inline-form {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .plate-inline-input {
+      width: 122px;
+      padding: 4px 8px;
+      border-radius: 0px;
+      border: 1.5px solid var(--navy-main);
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--navy-main);
+      background-color: #FFFFFF;
+      outline: none;
+    }
+
+    .plate-save-btn {
+      padding: 4px 8px;
+      border-radius: 0px;
+      border: 1px solid var(--navy-main);
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .plate-cancel-btn {
+      padding: 4px 7px;
+      border-radius: 0px;
+      border: 1px solid var(--red-border);
+      background-color: var(--red-bg);
+      color: var(--red-main);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    /* Thời gian ra & trạng thái đang gửi */
+    .status-parked {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 0px;
+      font-size: 12px;
+      font-weight: 700;
+      background-color: #B91C1C;
+      color: #FFFFFF;
+      border: 1px solid #991B1B;
+    }
+
+    .out-time-stack {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .duration-sub {
+      font-size: 11px;
+      color: var(--navy-main);
+      font-weight: 600;
+    }
+
+    /* Dòng chi tiết gói tin khi bấm mở rộng */
+    tr.detail-row {
+      background-color: var(--bg-page);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .detail-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--text-body);
+    }
+
+    .detail-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 18px;
+    }
+
+    .detail-line.has-top {
+      padding-top: 6px;
+      border-top: 1px solid var(--border-color);
+    }
+
+    .mono-bold {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--navy-main);
+    }
+
+    /* Empty & Pagination */
+    .empty-state {
+      background-color: #FFFFFF;
+      padding: 44px 16px;
+      text-align: center;
+    }
+
+    .empty-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--navy-main);
+    }
+
+    .empty-sub {
+      font-size: 12px;
+      color: var(--text-light);
+      margin-top: 4px;
+    }
+
+    .pagination-bar {
+      background-color: var(--bg-page);
+      border-top: 1px solid var(--border-color);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .page-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .page-btn {
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background-color: #FFFFFF;
+      border: 1px solid var(--border-color);
+      color: var(--navy-main);
+      font-weight: 600;
+    }
+
+    .page-btn:hover:not(:disabled) {
+      background-color: var(--navy-main);
+      border-color: var(--navy-main);
+      color: #FFFFFF;
+    }
+
+    .page-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 1. HEADER TỐI GIẢN ==================== -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <div class="brand-logo" title="Trường Đại học Sư phạm Kỹ thuật TP. Hồ Chí Minh (HCMUTE)">
+          <!-- Ghép trực tiếp ảnh logo HCMUTE (có thể thay src bằng đường dẫn file ảnh trên máy như ./image_c22d9d.jpg) -->
+          <img
+            src="https://commons.wikimedia.org/wiki/Special:FilePath/Logo_Tr%C6%B0%E1%BB%9Dng_%C4%90%E1%BA%A1i_H%E1%BB%8Dc_S%C6%B0_Ph%E1%BA%A1m_K%E1%BB%B9_Thu%E1%BA%ADt_TP_H%E1%BB%93_Ch%C3%AD_Minh.png?width=200"
+            alt="Logo Đại học Sư phạm Kỹ thuật TP. Hồ Chí Minh"
+            onerror="this.onerror=null; this.src='https://placehold.co/52x60/2E3192/FFFFFF?text=HCMUTE';"
+          />
+        </div>
+        <div>
+          <h1 class="brand-title">Hệ Thống Quản Lý Bãi Đỗ Xe &amp; RFID</h1>
+          <p class="brand-sub">Trường Đại học Sư phạm Kỹ thuật TP. Hồ Chí Minh · Giám sát chỗ đỗ &amp; tra cứu lượt xe</p>
+        </div>
+      </div>
+
+      <div class="clock-pill">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"></path>
+        </svg>
+        <span id="headerClock">--:--:-- · --/--/----</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Thanh thông báo nhẹ nhàng (thay thế alert/confirm) -->
+  <div id="toastBanner" class="container toast-wrap hidden">
+    <div class="toast-box">
+      <span id="toastMessage" class="toast-msg"></span>
+      <div id="toastActions" class="toast-actions">
+        <button type="button" onclick="hideToast()" class="btn-secondary">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== NỘI DUNG CHÍNH ==================== -->
+  <main class="container main-content">
+
+    <!-- ==================== 2. HAI THẺ TỔNG QUAN CÂN ĐỐI ==================== -->
+    <section class="overview-grid">
+
+      <!-- THẺ 1: TÌNH TRẠNG CHỖ ĐỖ (SVG DONUT CHART) -->
+      <div class="card overview-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Tình trạng chỗ đỗ</h2>
+            <p id="summaryLotsSubtitle" class="card-subtitle">Tổng hợp từ 0 khu vực bãi xe</p>
+          </div>
+          <span id="connectionBadge" class="badge-live">Đang kết nối</span>
+        </div>
+
+        <div class="donut-layout">
+          <div class="donut-box">
+            <svg viewBox="0 0 160 160" class="donut-svg">
+              <circle cx="80" cy="80" r="60" fill="none" stroke="#E2E8F0" stroke-width="18" />
+              <circle
+                id="donutEmptyArc"
+                class="donut-arc"
+                cx="80"
+                cy="80"
+                r="60"
+                fill="none"
+                stroke="#0F296D"
+                stroke-width="18"
+                stroke-linecap="butt"
+                stroke-dasharray="0 377"
+                stroke-dashoffset="0"
+              />
+              <circle
+                id="donutOccupiedArc"
+                class="donut-arc"
+                cx="80"
+                cy="80"
+                r="60"
+                fill="none"
+                stroke="#D9232E"
+                stroke-width="18"
+                stroke-linecap="butt"
+                stroke-dasharray="0 377"
+                stroke-dashoffset="0"
+              />
+            </svg>
+            <div class="donut-center">
+              <span class="donut-center-label">Tổng chỗ</span>
+              <span id="donutTotalCenter" class="donut-center-value">0</span>
+            </div>
+          </div>
+
+          <div class="donut-stats">
+            <div class="stat-row">
+              <div class="stat-label-group">
+                <span class="dot" style="background-color: #64748B;"></span>
+                <span>Tổng chỗ</span>
+              </div>
+              <div class="stat-val-group">
+                <span id="statTotalSlots" class="stat-num" style="color: #0F296D;">0</span>
+                <span style="font-size: 12px; color: #64748B;">ô</span>
+              </div>
+            </div>
+
+            <div class="stat-row is-empty">
+              <div class="stat-label-group">
+                <span class="dot" style="background-color: #0F296D;"></span>
+                <span>Còn trống</span>
+              </div>
+              <div class="stat-val-group">
+                <span id="statEmptySlots" class="stat-num">0</span>
+                <span id="statEmptyPercent" class="stat-pct" style="color: #0F296D; border-color: #B6C6E8;">0%</span>
+              </div>
+            </div>
+
+            <div class="stat-row is-occupied">
+              <div class="stat-label-group">
+                <span class="dot" style="background-color: #FFFFFF;"></span>
+                <span>Đã có xe</span>
+              </div>
+              <div class="stat-val-group">
+                <span id="statOccupiedSlots" class="stat-num">0</span>
+                <span id="statOccupiedPercent" class="stat-pct" style="color: #B91C1C; border-color: #FFFFFF;">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- THẺ 2: BIỂU ĐỒ LƯU LƯỢNG XE (SVG BAR CHART) -->
+      <div class="card overview-card">
+        <div class="card-header">
+          <div>
+            <div class="traffic-title-row">
+              <h2 class="card-title">Biểu đồ lưu lượng xe</h2>
+              <span id="trafficTotalBadge" class="traffic-badge">0 lượt</span>
+            </div>
+            <p id="trafficSubtitle" class="card-subtitle">Thống kê lượt quẹt thẻ trong ngày hôm nay</p>
+          </div>
+
+          <div class="segmented-control">
+            <button
+              type="button"
+              onclick="setTrafficChartMode('today')"
+              data-chart-mode="today"
+              class="chart-mode-btn active"
+            >
+              Hôm nay (theo giờ)
+            </button>
+            <button
+              type="button"
+              onclick="setTrafficChartMode('7days')"
+              data-chart-mode="7days"
+              class="chart-mode-btn"
+            >
+              7 ngày qua
+            </button>
+          </div>
+        </div>
+
+        <div class="chart-area">
+          <div id="chartTooltip" class="chart-tooltip hidden">
+            <span id="chartTooltipLabel" style="color: #CBD5E1;"></span>:
+            <strong id="chartTooltipValue" style="font-family: var(--font-mono); margin-left: 4px;">0 lượt</strong>
+          </div>
+          <div id="trafficChartContainer" class="chart-svg-wrap">
+            <!-- SVG Render bằng JavaScript -->
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== 3. KHU VỰC TRẠNG THÁI ĐỖ CỦA MỖI BÃI ==================== -->
+    <section>
+      <div class="section-head">
+        <div>
+          <h2 class="card-title">Trạng thái đỗ của mỗi bãi</h2>
+          <p class="card-subtitle">Trạng thái ô được cập nhật từ cảm biến; bấm tên bãi để đổi tên gợi nhớ</p>
+        </div>
+        <span id="lastUpdatedLabel" style="font-size: 12px; color: #64748B;">Cập nhật: Vừa xong</span>
+      </div>
+
+      <div id="parkingLotsGrid" class="lots-grid">
+        <!-- Render bằng JavaScript -->
+      </div>
+    </section>
+
+    <!-- ==================== 4. TRUY VẤN DỮ LIỆU & NHẬT KÝ RA VÀO ==================== -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Truy vấn dữ liệu lượt xe ra / vào</h2>
+          <p class="card-subtitle">
+            Tự động ghép cặp lượt vào/ra theo mã thẻ &amp; biển số từ <strong id="totalStoredCount" style="color: #0F296D;">0</strong> bản ghi RFID đã đồng bộ
+          </p>
+        </div>
+
+        <div class="query-toolbar-actions">
+          <button type="button" onclick="exportCSV()" class="btn-primary">
+            ↓ Xuất CSV
+          </button>
+          <button type="button" onclick="requestClearHistory()" class="btn-secondary btn-danger-ghost">
+            Xóa lịch sử
+          </button>
+        </div>
+      </div>
+
+      <!-- Bộ lọc truy vấn 4 tiêu chí: (1) Mã thẻ, (2) Biển số xe, (3) Thời gian ra vào, (4) Bãi xe -->
+      <div class="filter-box">
+        <div class="filter-grid-4">
+
+          <!-- (1) Mã thẻ RFID (UID) -->
+          <div>
+            <label for="searchUidInput" class="field-label">1. Mã thẻ RFID (UID)</label>
+            <div class="input-wrap">
+              <input
+                id="searchUidInput"
+                type="text"
+                oninput="handleFilterChange()"
+                placeholder="VD: A1B2C3D4..."
+                class="text-input input-mono-upper"
+              />
+              <button
+                id="clearUidBtn"
+                type="button"
+                onclick="clearUidInput()"
+                title="Xóa mã thẻ"
+                class="clear-input-btn hidden"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- (2) Biển số xe (ngay sau Mã thẻ) -->
+          <div>
+            <label for="searchPlateInput" class="field-label">2. Biển số xe</label>
+            <div class="input-wrap">
+              <input
+                id="searchPlateInput"
+                type="text"
+                oninput="handleFilterChange()"
+                placeholder="VD: 59-X1 882.91..."
+                class="text-input input-mono-upper"
+              />
+              <button
+                id="clearPlateBtn"
+                type="button"
+                onclick="clearPlateInput()"
+                title="Xóa biển số"
+                class="clear-input-btn hidden"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- (3) Thời gian ra vào -->
+          <div>
+            <label class="field-label">3. Thời gian ra vào (Từ → Đến)</label>
+            <div class="datetime-pair">
+              <input
+                id="dateTimeFromInput"
+                type="datetime-local"
+                onchange="handleCustomDateTimeChange()"
+                class="text-input"
+                style="font-family: var(--font-mono);"
+              />
+              <input
+                id="dateTimeToInput"
+                type="datetime-local"
+                onchange="handleCustomDateTimeChange()"
+                class="text-input"
+                style="font-family: var(--font-mono);"
+              />
+            </div>
+          </div>
+
+          <!-- (4) Bãi xe -->
+          <div>
+            <label for="filterLotSelect" class="field-label">4. Bãi xe</label>
+            <select
+              id="filterLotSelect"
+              onchange="handleFilterChange()"
+              class="select-input"
+            >
+              <option value="all">Tất cả bãi xe</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Hàng nút chọn nhanh thời gian & Xóa bộ lọc -->
+        <div class="filter-footer">
+          <div class="quick-pills">
+            <span class="quick-label">Chọn nhanh:</span>
+            <button type="button" onclick="setQuickDate('today')" data-quick="today" class="quick-date-btn">Hôm nay</button>
+            <button type="button" onclick="setQuickDate('yesterday')" data-quick="yesterday" class="quick-date-btn">Hôm qua</button>
+            <button type="button" onclick="setQuickDate('7days')" data-quick="7days" class="quick-date-btn">7 ngày qua</button>
+            <button type="button" onclick="setQuickDate('all')" data-quick="all" class="quick-date-btn active">Tất cả</button>
+          </div>
+
+          <div class="filter-summary-right">
+            <span>Tìm thấy <strong id="filteredResultCount" style="color: #D9232E;">0</strong> lượt xe</span>
+            <button type="button" onclick="resetAllFilters()" class="btn-secondary" style="padding: 5px 10px;">
+              Xóa bộ lọc
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bảng kết quả: [Mã thẻ] | [Biển số] | [Thời gian vào] | [Thời gian ra] | [Bãi xe] -->
+      <div class="table-card">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Mã thẻ</th>
+                <th>Biển số</th>
+                <th>Thời gian vào</th>
+                <th>Thời gian ra</th>
+                <th>Bãi xe</th>
+              </tr>
+            </thead>
+            <tbody id="eventsTableBody">
+              <!-- Render bằng JavaScript -->
+            </tbody>
+          </table>
+        </div>
+
+        <div id="eventsEmptyState" class="empty-state hidden">
+          <p class="empty-title">Không tìm thấy lượt xe nào phù hợp</p>
+          <p class="empty-sub">Thử thay đổi điều kiện lọc hoặc bấm "Xóa bộ lọc" để xem toàn bộ</p>
+        </div>
+
+        <div class="pagination-bar">
+          <span id="pageIndicator">Trang 1 / 1</span>
+          <div class="page-btns">
+            <button id="btnPrevPage" type="button" onclick="goToPage(-1)" class="page-btn">← Trước</button>
+            <button id="btnNextPage" type="button" onclick="goToPage(1)" class="page-btn">Sau →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // ==================== HẰNG SỐ LƯU TRỮ ====================
+    const STORAGE_KEYS = {
+      LOT_NAMES: 'friendly_parking_lot_names_v5',
+      RFID_LOGS: 'friendly_parking_rfid_logs_v5',
+      UID_PLATES: 'friendly_parking_uid_plates_v5',
+    };
+
+    const REFRESH_INTERVAL_MS = 5000;
+    const ITEMS_PER_PAGE = 10;
+    const DONUT_CIRCUMFERENCE = 2 * Math.PI * 60; // r = 60 => ~376.99
+
+    // ==================== TRẠNG THÁI ỨNG DỤNG ====================
+    let isConnectedReal = false;
+    let refreshTimer = null;
+    let clockTimer = null;
+
+    let slotsData = [];      // Snapshot từ GET /api/slots
+    let rfidHistory = [];    // Lịch sử bản ghi quẹt thẻ từ GET /api/events + localStorage
+    let lotNames = {};       // Map { "256": "Bãi Khu A" }
+    let uidPlateMap = {};    // Map { "A1B2C3D4": "59-X1 882.91" }
+
+    // Trạng thái biểu đồ lưu lượng xe ('today' | '7days')
+    let trafficChartMode = 'today';
+
+    // Trạng thái lọc, phân trang & chỉnh sửa trực tiếp
+    let quickDateFilter = 'all';
+    let currentPage = 1;
+    let expandedSessionKey = null;
+    let editingLotNodeId = null;
+    let editingPlateSessionKey = null;
+
+    // ==================== 1. TIỆN ÍCH THỜI GIAN & ĐỊNH DẠNG ====================
+    function updateHeaderClock() {
+      const el = document.getElementById('headerClock');
+      if (!el) return;
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mo = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      el.textContent = `${hh}:${mm}:${ss} · ${dd}/${mo}/${yyyy}`;
+    }
+
+    function startHeaderClock() {
+      updateHeaderClock();
+      if (clockTimer) clearInterval(clockTimer);
+      clockTimer = setInterval(updateHeaderClock, 1000);
+    }
+
+    function getReferenceNow() {
+      return new Date();
+    }
+
+    function formatRelativeTime(isoStr) {
+      if (!isoStr) return 'Chưa rõ';
+      const ts = Date.parse(isoStr);
+      if (isNaN(ts)) return isoStr;
+      const nowTs = isConnectedReal ? Date.now() : getReferenceNow().getTime();
+      const diffSec = Math.max(0, Math.floor((nowTs - ts) / 1000));
+      if (diffSec < 15) return 'Vừa xong';
+      if (diffSec < 60) return `${diffSec} giây trước`;
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} phút trước`;
+      const diffHour = Math.floor(diffMin / 60);
+      if (diffHour < 24) return `${diffHour} giờ trước`;
+      const diffDay = Math.floor(diffHour / 24);
+      return `${diffDay} ngày trước`;
+    }
+
+    function formatLocalDateTime(isoStr) {
+      if (!isoStr) return '--:-- --/--/----';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      return `${hh}:${mm}:${ss} · ${dd}/${mo}/${yyyy}`;
+    }
+
+    function formatDuration(ms) {
+      if (ms < 0) return '0 phút';
+      const totalMin = Math.floor(ms / 60000);
+      if (totalMin < 1) {
+        const sec = Math.max(1, Math.floor(ms / 1000));
+        return `${sec} giây`;
+      }
+      const hours = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      if (hours === 0) return `${mins} phút`;
+      if (mins === 0) return `${hours} giờ`;
+      return `${hours} giờ ${mins} phút`;
+    }
+
+    function toLocalDateString(dateObj) {
+      const yyyy = dateObj.getFullYear();
+      const mo = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const dd = String(dateObj.getDate()).padStart(2, '0');
+      return `${yyyy}-${mo}-${dd}`;
+    }
+
+    function toLocalDateTimeInputString(dateObj) {
+      const datePart = toLocalDateString(dateObj);
+      const hh = String(dateObj.getHours()).padStart(2, '0');
+      const mm = String(dateObj.getMinutes()).padStart(2, '0');
+      return `${datePart}T${hh}:${mm}`;
+    }
+
+    function getLotDisplayName(nodeIdStr) {
+      const id = String(nodeIdStr);
+      if (lotNames[id] && lotNames[id].trim()) {
+        return lotNames[id].trim();
+      }
+      return `Bãi #${id}`;
+    }
+
+    function getPlateForUid(uidStr) {
+      const key = String(uidStr || '').toUpperCase().trim();
+      return uidPlateMap[key] ? uidPlateMap[key].trim() : '';
+    }
+
+    function toHexNodeId(nodeIdStr) {
+      const num = parseInt(nodeIdStr, 10);
+      if (isNaN(num)) return nodeIdStr;
+      return '0x' + num.toString(16).toUpperCase().padStart(4, '0');
+    }
+
+    function escapeHtmlAttr(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // ==================== 2. THÔNG BÁO TOAST ====================
+    let toastTimer = null;
+    function showToast(msg, actionsHtml = null, duration = 4000) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMessage').textContent = msg;
+      const actions = document.getElementById('toastActions');
+      actions.innerHTML = actionsHtml
+        ? actionsHtml
+        : `<button type="button" onclick="hideToast()" class="btn-secondary" style="padding: 4px 10px;">Đóng</button>`;
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      if (duration > 0) {
+        toastTimer = setTimeout(hideToast, duration);
+      }
+    }
+
+    function hideToast() {
+      document.getElementById('toastBanner').classList.add('hidden');
+    }
+
+    // ==================== 3. LƯU TRỮ LOCALSTORAGE & ĐỒNG BỘ SỰ KIỆN ====================
+    function loadPersistedData() {
+      try {
+        const savedNames = localStorage.getItem(STORAGE_KEYS.LOT_NAMES);
+        if (savedNames) lotNames = JSON.parse(savedNames) || {};
+
+        const savedPlates = localStorage.getItem(STORAGE_KEYS.UID_PLATES);
+        if (savedPlates) uidPlateMap = JSON.parse(savedPlates) || {};
+
+        const savedLogs = localStorage.getItem(STORAGE_KEYS.RFID_LOGS);
+        if (savedLogs) {
+          const parsed = JSON.parse(savedLogs);
+          if (Array.isArray(parsed)) rfidHistory = parsed;
+        }
+      } catch (e) {}
+    }
+
+    function persistLotNames() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.LOT_NAMES, JSON.stringify(lotNames));
+      } catch (e) {}
+    }
+
+    function persistUidPlates() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.UID_PLATES, JSON.stringify(uidPlateMap));
+      } catch (e) {}
+    }
+
+    function persistRfidHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.RFID_LOGS, JSON.stringify(rfidHistory));
+      } catch (e) {}
+    }
+
+    function parseIntSafe(val, fallback = 0) {
+      const parsed = parseInt(String(val ?? ''), 10);
+      return isNaN(parsed) ? fallback : parsed;
+    }
+
+    async function putJson(url, payload) {
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error(`Lỗi HTTP ${response.status}`);
+      const result = await response.json();
+      if (!result || result.status !== 'ok') throw new Error('Server từ chối cập nhật');
+    }
+
+    // ==================== 4. GHÉP CẶP LƯỢT RA / VÀO TỪ NHẬT KÝ QUẸT THẺ ====================
+    function buildPairedSessions(events) {
+      if (!Array.isArray(events) || events.length === 0) return [];
+
+      const chronological = events.slice().sort((a, b) => {
+        const tA = Date.parse(a.received_at) || 0;
+        const tB = Date.parse(b.received_at) || 0;
+        if (tA !== tB) return tA - tB;
+        return parseIntSafe(a.id, 0) - parseIntSafe(b.id, 0);
+      });
+
+      const openSessionByUid = new Map();
+      const sessions = [];
+
+      chronological.forEach((ev) => {
+        const uid = String(ev.uid || '').toUpperCase();
+        if (!uid) return;
+
+        if (!openSessionByUid.has(uid)) {
+          const session = {
+            sessionKey: `in_${ev.id}_${ev.message_id}`,
+            uid: uid,
+            node_id: parseIntSafe(ev.node_id, 0),
+            inTime: ev.received_at,
+            outTime: null,
+            inEvent: ev,
+            outEvent: null,
+            isParked: true,
+          };
+          openSessionByUid.set(uid, session);
+          sessions.push(session);
+        } else {
+          const existing = openSessionByUid.get(uid);
+          existing.outTime = ev.received_at;
+          existing.outEvent = ev;
+          existing.isParked = false;
+          existing.sessionKey = `pair_${existing.inEvent.id}_${ev.id}`;
+          openSessionByUid.delete(uid);
+        }
+      });
+
+      sessions.sort((a, b) => {
+        const latestA = Date.parse(a.outTime || a.inTime) || 0;
+        const latestB = Date.parse(b.outTime || b.inTime) || 0;
+        if (latestB !== latestA) return latestB - latestA;
+        return parseIntSafe(b.inEvent.id, 0) - parseIntSafe(a.inEvent.id, 0);
+      });
+
+      return sessions;
+    }
+
+    // ==================== 5. DỮ LIỆU MẪU MẶC ĐỊNH (MỐC NGÀY 09/12/2026) ====================
+    let demoSlots = [];
+    let demoEvents = [];
+    let demoSimClockOffsetMs = 0;
+
+    function initRealisticDemoData() {
+      demoSlots = [
+        { node_id: '256', slot_id: '1', state: '2', updated_at: '2026-12-09T14:22:10Z' },
+        { node_id: '256', slot_id: '2', state: '1', updated_at: '2026-12-09T13:55:00Z' },
+        { node_id: '256', slot_id: '3', state: '2', updated_at: '2026-12-09T14:05:45Z' },
+        { node_id: '256', slot_id: '4', state: '1', updated_at: '2026-12-09T12:40:12Z' },
+
+        { node_id: '257', slot_id: '1', state: '2', updated_at: '2026-12-09T14:28:05Z' },
+        { node_id: '257', slot_id: '2', state: '2', updated_at: '2026-12-09T14:10:18Z' },
+        { node_id: '257', slot_id: '3', state: '2', updated_at: '2026-12-09T13:45:30Z' },
+        { node_id: '257', slot_id: '4', state: '1', updated_at: '2026-12-09T11:20:00Z' },
+
+        { node_id: '258', slot_id: '1', state: '1', updated_at: '2026-12-09T14:15:00Z' },
+        { node_id: '258', slot_id: '2', state: '1', updated_at: '2026-12-09T13:10:22Z' },
+        { node_id: '258', slot_id: '3', state: '2', updated_at: '2026-12-09T14:25:40Z' },
+        { node_id: '258', slot_id: '4', state: '1', updated_at: '2026-12-09T10:05:19Z' },
+      ];
+
+      demoEvents = [
+        // Ngày 09/12/2026
+        { id: '240', node_id: '257', uid: '04E98A12F47B80', event_type: '1', received_at: '2026-12-09T14:28:05Z', message_id: '198540' },
+        { id: '239', node_id: '258', uid: '9F8E7D6C', event_type: '1', received_at: '2026-12-09T14:25:40Z', message_id: '198539' },
+        { id: '238', node_id: '256', uid: 'A1B2C3D4', event_type: '1', received_at: '2026-12-09T14:22:10Z', message_id: '198538' },
+        { id: '237', node_id: '256', uid: '7C91E04B', event_type: '1', received_at: '2026-12-09T13:55:00Z', message_id: '198537' },
+        { id: '236', node_id: '257', uid: '55AA11FF', event_type: '1', received_at: '2026-12-09T13:20:15Z', message_id: '198536' },
+        { id: '235', node_id: '258', uid: 'DEADBEEF', event_type: '1', received_at: '2026-12-09T12:40:12Z', message_id: '198535' },
+        { id: '234', node_id: '257', uid: '3F7A9C12', event_type: '1', received_at: '2026-12-09T11:45:00Z', message_id: '198534' },
+        { id: '233', node_id: '256', uid: '7C91E04B', event_type: '1', received_at: '2026-12-09T10:15:30Z', message_id: '198533' },
+        { id: '232', node_id: '256', uid: 'A1B2C3D4', event_type: '1', received_at: '2026-12-09T09:50:10Z', message_id: '198532' },
+        { id: '231', node_id: '257', uid: '55AA11FF', event_type: '1', received_at: '2026-12-09T09:30:00Z', message_id: '198531' },
+        { id: '230', node_id: '258', uid: 'DEADBEEF', event_type: '1', received_at: '2026-12-09T08:45:20Z', message_id: '198530' },
+        { id: '229', node_id: '257', uid: '3F7A9C12', event_type: '1', received_at: '2026-12-09T08:10:05Z', message_id: '198529' },
+        { id: '228', node_id: '256', uid: 'A1B2C3D4', event_type: '1', received_at: '2026-12-09T07:35:00Z', message_id: '198528' },
+
+        // Ngày 08/12/2026
+        { id: '227', node_id: '256', uid: 'A1B2C3D4', event_type: '1', received_at: '2026-12-08T17:40:00Z', message_id: '198527' },
+        { id: '226', node_id: '256', uid: 'A1B2C3D4', event_type: '1', received_at: '2026-12-08T08:15:00Z', message_id: '198526' },
+        { id: '225', node_id: '257', uid: '04E98A12F47B80', event_type: '1', received_at: '2026-12-08T16:10:22Z', message_id: '198525' },
+        { id: '224', node_id: '257', uid: '04E98A12F47B80', event_type: '1', received_at: '2026-12-08T11:05:10Z', message_id: '198524' },
+        { id: '223', node_id: '258', uid: '88B4D219', event_type: '1', received_at: '2026-12-08T14:50:00Z', message_id: '198523' },
+        { id: '222', node_id: '258', uid: '88B4D219', event_type: '1', received_at: '2026-12-08T09:20:00Z', message_id: '198522' },
+
+        // Ngày 07/12/2026
+        { id: '221', node_id: '256', uid: '7C91E04B', event_type: '1', received_at: '2026-12-07T18:00:00Z', message_id: '198521' },
+        { id: '220', node_id: '256', uid: '7C91E04B', event_type: '1', received_at: '2026-12-07T07:50:00Z', message_id: '198520' },
+        { id: '219', node_id: '257', uid: '9F8E7D6C', event_type: '1', received_at: '2026-12-07T15:30:00Z', message_id: '198519' },
+        { id: '218', node_id: '257', uid: '9F8E7D6C', event_type: '1', received_at: '2026-12-07T10:00:00Z', message_id: '198518' },
+
+        // Ngày 06/12/2026
+        { id: '217', node_id: '258', uid: '55AA11FF', event_type: '1', received_at: '2026-12-06T16:45:00Z', message_id: '198517' },
+        { id: '216', node_id: '258', uid: '55AA11FF', event_type: '1', received_at: '2026-12-06T09:10:00Z', message_id: '198516' },
+
+        // Ngày 05/12/2026
+        { id: '215', node_id: '256', uid: 'DEADBEEF', event_type: '1', received_at: '2026-12-05T17:15:00Z', message_id: '198515' },
+        { id: '214', node_id: '256', uid: 'DEADBEEF', event_type: '1', received_at: '2026-12-05T08:30:00Z', message_id: '198514' },
+
+        // Ngày 04/12/2026
+        { id: '213', node_id: '257', uid: '3F7A9C12', event_type: '1', received_at: '2026-12-04T15:20:00Z', message_id: '198513' },
+        { id: '212', node_id: '257', uid: '3F7A9C12', event_type: '1', received_at: '2026-12-04T09:40:00Z', message_id: '198512' },
+
+        // Ngày 03/12/2026
+        { id: '211', node_id: '258', uid: '88B4D219', event_type: '1', received_at: '2026-12-03T16:05:00Z', message_id: '198511' },
+        { id: '210', node_id: '258', uid: '88B4D219', event_type: '1', received_at: '2026-12-03T08:50:00Z', message_id: '198510' },
+      ];
+
+      if (Object.keys(lotNames).length === 0) {
+        lotNames = {
+          '256': 'Bãi Khu A',
+          '257': 'Bãi Khu B',
+          '258': 'Bãi Khu C',
+        };
+        persistLotNames();
+      }
+
+      if (Object.keys(uidPlateMap).length === 0) {
+        uidPlateMap = {
+          '04E98A12F47B80': '51G-459.12',
+          '9F8E7D6C': '59-C2 710.45',
+          'A1B2C3D4': '59-X1 882.91',
+          '7C91E04B': '51H-208.64',
+          '55AA11FF': '59-P2 334.09',
+          'DEADBEEF': '51K-119.88',
+          '3F7A9C12': '59-T1 605.73',
+        };
+        persistUidPlates();
+      }
+    }
+
+    // ==================== 6. ĐỒNG BỘ DỮ LIỆU NGẦM TỰ ĐỘNG ====================
+    async function checkHealthEndpoint() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      try {
+        const res = await fetch('/health', { signal: controller.signal });
+        if (!res.ok) return false;
+        const json = await res.json();
+        return Boolean(json && json.status === 'ok');
+      } catch (err) {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function syncData() {
+      isConnectedReal = await checkHealthEndpoint();
+      if (isConnectedReal) {
+        try {
+          const [slotsRes, eventsRes, settingsRes] = await Promise.all([
+            fetch('/api/slots'),
+            fetch('/api/events'),
+            fetch('/api/settings'),
+          ]);
+          if (!slotsRes.ok || !eventsRes.ok || !settingsRes.ok) {
+            throw new Error(`Lỗi API: slots=${slotsRes.status}, events=${eventsRes.status}, settings=${settingsRes.status}`);
+          }
+
+          const [rawSlots, rawEvents, settings] = await Promise.all([
+            slotsRes.json(),
+            eventsRes.json(),
+            settingsRes.json(),
+          ]);
+          if (!Array.isArray(rawSlots) || !Array.isArray(rawEvents) ||
+              !settings || !settings.lot_names || Array.isArray(settings.lot_names) ||
+              !settings.uid_plates || Array.isArray(settings.uid_plates) ||
+              typeof settings.lot_names !== 'object' || typeof settings.uid_plates !== 'object') {
+            throw new Error('Dữ liệu API không đúng định dạng');
+          }
+
+          slotsData = rawSlots.map((s) => ({
+            node_id: parseIntSafe(s.node_id, 0),
+            slot_id: parseIntSafe(s.slot_id, 0),
+            state: parseIntSafe(s.state, 0),
+            updated_at: String(s.updated_at ?? ''),
+          }));
+          rfidHistory = rawEvents.map((raw) => ({
+            id: parseIntSafe(raw.id, 0),
+            node_id: parseIntSafe(raw.node_id, 0),
+            uid: String(raw.uid ?? '').toUpperCase(),
+            event_type: parseIntSafe(raw.event_type, 1),
+            received_at: String(raw.received_at ?? ''),
+            message_id: parseIntSafe(raw.message_id, 0),
+          }));
+          lotNames = settings.lot_names;
+          uidPlateMap = settings.uid_plates;
+          persistLotNames();
+          persistUidPlates();
+          persistRfidHistory();
+        } catch (error) {
+          isConnectedReal = false;
+          console.error('Không thể đồng bộ dữ liệu từ server:', error);
+        }
+      }
+
+      const connectionBadge = document.getElementById('connectionBadge');
+      connectionBadge.textContent = isConnectedReal ? 'Trực tiếp' : 'Mất kết nối';
+      connectionBadge.classList.toggle('connected', isConnectedReal);
+      document.getElementById('lastUpdatedLabel').textContent = isConnectedReal
+        ? `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+        : 'Mất kết nối server · đang hiển thị dữ liệu đã lưu gần nhất';
+
+      populateLotDropdown();
+      renderSummaryDonutCard();
+      renderTrafficChartCard();
+      renderParkingLots();
+      if (!editingPlateSessionKey) {
+        renderEventsTable();
+      }
+    }
+
+    function startAutoRefresh() {
+      if (refreshTimer) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      }
+      refreshTimer = setInterval(syncData, REFRESH_INTERVAL_MS);
+    }
+
+    // ==================== 7. THẺ 1: TÌNH TRẠNG CHỖ ĐỖ (SVG DONUT CHART) ====================
+    function renderSummaryDonutCard() {
+      const lotIds = new Set();
+      let emptyCount = 0;
+      let occupiedCount = 0;
+
+      slotsData.forEach((slot) => {
+        const nodeNum = parseIntSafe(slot.node_id, 0);
+        if (nodeNum > 0) lotIds.add(nodeNum);
+        const stateNum = parseIntSafe(slot.state, 0);
+        if (stateNum === 1) emptyCount++;
+        else if (stateNum === 2) occupiedCount++;
+      });
+
+      const total = emptyCount + occupiedCount;
+      const emptyPct = total > 0 ? Math.round((emptyCount / total) * 100) : 0;
+      const occupiedPct = total > 0 ? Math.round((occupiedCount / total) * 100) : 0;
+
+      document.getElementById('summaryLotsSubtitle').textContent = `Tổng hợp từ ${lotIds.size} khu vực bãi xe`;
+      document.getElementById('donutTotalCenter').textContent = total;
+      document.getElementById('statTotalSlots').textContent = total;
+      document.getElementById('statEmptySlots').textContent = emptyCount;
+      document.getElementById('statEmptyPercent').textContent = `${emptyPct}%`;
+      document.getElementById('statOccupiedSlots').textContent = occupiedCount;
+      document.getElementById('statOccupiedPercent').textContent = `${occupiedPct}%`;
+
+      const emptyArc = document.getElementById('donutEmptyArc');
+      const occupiedArc = document.getElementById('donutOccupiedArc');
+
+      if (total === 0) {
+        emptyArc.setAttribute('stroke-dasharray', `0 ${DONUT_CIRCUMFERENCE}`);
+        occupiedArc.setAttribute('stroke-dasharray', `0 ${DONUT_CIRCUMFERENCE}`);
+        return;
+      }
+
+      const emptyLen = (emptyCount / total) * DONUT_CIRCUMFERENCE;
+      const occupiedLen = (occupiedCount / total) * DONUT_CIRCUMFERENCE;
+
+      emptyArc.setAttribute('stroke-dasharray', `${emptyLen.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`);
+      emptyArc.setAttribute('stroke-dashoffset', '0');
+
+      occupiedArc.setAttribute('stroke-dasharray', `${occupiedLen.toFixed(2)} ${DONUT_CIRCUMFERENCE.toFixed(2)}`);
+      occupiedArc.setAttribute('stroke-dashoffset', (-emptyLen).toFixed(2));
+    }
+
+    // ==================== 8. THẺ 2: BIỂU ĐỒ LƯU LƯỢNG XE (SVG BAR CHART) ====================
+    function setTrafficChartMode(mode) {
+      trafficChartMode = mode;
+      updateTrafficChartButtons();
+      renderTrafficChartCard();
+    }
+
+    function updateTrafficChartButtons() {
+      document.querySelectorAll('.chart-mode-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-chart-mode') === trafficChartMode;
+        btn.classList.toggle('active', active);
+      });
+    }
+
+    function showChartTooltip(label, count) {
+      const tip = document.getElementById('chartTooltip');
+      document.getElementById('chartTooltipLabel').textContent = label;
+      document.getElementById('chartTooltipValue').textContent = `${count} lượt`;
+      tip.classList.remove('hidden');
+    }
+
+    function hideChartTooltip() {
+      document.getElementById('chartTooltip').classList.add('hidden');
+    }
+
+    function renderTrafficChartCard() {
+      updateTrafficChartButtons();
+
+      const now = isConnectedReal ? new Date() : getReferenceNow();
+      let buckets = [];
+      let totalInPeriod = 0;
+
+      if (trafficChartMode === 'today') {
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0).getTime();
+        const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+
+        const hourBins = Array.from({ length: 12 }, (_, idx) => {
+          const hStart = idx * 2;
+          const hEnd = hStart + 2;
+          return {
+            label: `${String(hStart).padStart(2, '0')}h`,
+            fullLabel: `${String(hStart).padStart(2, '0')}:00 - ${String(hEnd).padStart(2, '0')}:00`,
+            count: 0,
+          };
+        });
+
+        rfidHistory.forEach((ev) => {
+          const ts = Date.parse(ev.received_at);
+          if (!isNaN(ts) && ts >= startOfToday && ts <= endOfToday) {
+            const d = new Date(ts);
+            const binIndex = Math.min(11, Math.floor(d.getHours() / 2));
+            hourBins[binIndex].count += 1;
+            totalInPeriod += 1;
+          }
+        });
+
+        buckets = hourBins;
+        document.getElementById('trafficSubtitle').textContent =
+          `Thống kê lượt quẹt thẻ ngày ${toLocalDateString(now).split('-').reverse().join('/')}`;
+      } else {
+        const dayMap = new Map();
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+          const key = toLocalDateString(d);
+          const dd = String(d.getDate()).padStart(2, '0');
+          const mo = String(d.getMonth() + 1).padStart(2, '0');
+          dayMap.set(key, {
+            label: `${dd}/${mo}`,
+            fullLabel: `Ngày ${dd}/${mo}/${d.getFullYear()}`,
+            count: 0,
+          });
+        }
+
+        rfidHistory.forEach((ev) => {
+          const ts = Date.parse(ev.received_at);
+          if (!isNaN(ts)) {
+            const key = toLocalDateString(new Date(ts));
+            if (dayMap.has(key)) {
+              dayMap.get(key).count += 1;
+              totalInPeriod += 1;
+            }
+          }
+        });
+
+        buckets = Array.from(dayMap.values());
+        document.getElementById('trafficSubtitle').textContent = 'Thống kê tổng lượt quẹt thẻ trong 7 ngày gần nhất';
+      }
+
+      document.getElementById('trafficTotalBadge').textContent = `${totalInPeriod} lượt`;
+
+      const container = document.getElementById('trafficChartContainer');
+      const svgWidth = 540;
+      const svgHeight = 190;
+      const padLeft = 28;
+      const padRight = 10;
+      const padTop = 22;
+      const padBottom = 26;
+
+      const chartW = svgWidth - padLeft - padRight;
+      const chartH = svgHeight - padTop - padBottom;
+
+      const rawMax = Math.max(...buckets.map((b) => b.count), 4);
+      const yMax = Math.ceil(rawMax / 2) * 2;
+
+      const yTicks = [0, Math.round(yMax / 2), yMax];
+      const gridLinesHtml = yTicks
+        .map((val) => {
+          const y = padTop + chartH - (val / yMax) * chartH;
+          return `
+            <line x1="${padLeft}" y1="${y}" x2="${svgWidth - padRight}" y2="${y}" stroke="#E2E8F0" stroke-dasharray="3 3" stroke-width="1" />
+            <text x="${padLeft - 6}" y="${y + 3}" text-anchor="end" fill="#94A3B8" font-size="10" font-family="monospace">${val}</text>
+          `;
+        })
+        .join('');
+
+      const slotWidth = chartW / buckets.length;
+      const barWidth = Math.min(30, Math.max(12, slotWidth * 0.56));
+
+      const barsHtml = buckets
+        .map((b, idx) => {
+          const xCenter = padLeft + idx * slotWidth + slotWidth / 2;
+          const barX = xCenter - barWidth / 2;
+          const barH = b.count > 0 ? Math.max(6, (b.count / yMax) * chartH) : 2;
+          const barY = padTop + chartH - barH;
+          const fillColor = b.count > 0 ? '#0F296D' : '#E2E8F0';
+          const safeFullLabel = b.fullLabel.replace(/'/g, "\\'");
+
+          return `
+            <g
+              class="bar-group"
+              style="cursor: pointer;"
+              onmouseenter="showChartTooltip('${safeFullLabel}', ${b.count})"
+              onmouseleave="hideChartTooltip()"
+              ontouchstart="showChartTooltip('${safeFullLabel}', ${b.count})"
+            >
+              <rect x="${padLeft + idx * slotWidth}" y="${padTop}" width="${slotWidth}" height="${chartH + padBottom}" fill="transparent" />
+              <rect
+                class="bar-rect"
+                x="${barX}"
+                y="${barY}"
+                width="${barWidth}"
+                height="${barH}"
+                rx="0"
+                fill="${fillColor}"
+              />
+              ${
+                b.count > 0
+                  ? `<text x="${xCenter}" y="${barY - 5}" text-anchor="middle" fill="#0F296D" font-size="10" font-weight="700" font-family="monospace">${b.count}</text>`
+                  : ''
+              }
+              <text x="${xCenter}" y="${svgHeight - 7}" text-anchor="middle" fill="#475569" font-size="10">${b.label}</text>
+            </g>
+          `;
+        })
+        .join('');
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${svgWidth} ${svgHeight}" style="width:100%; height:100%; overflow:visible; user-select:none;">
+          ${gridLinesHtml}
+          ${barsHtml}
+        </svg>
+      `;
+    }
+
+    // ==================== 9. TRẠNG THÁI ĐỖ CỦA MỖI BÃI (GET /api/slots) ====================
+    function startInlineRenameLot(nodeIdStr) {
+      editingLotNodeId = String(nodeIdStr);
+      renderParkingLots();
+      const input = document.getElementById(`inline-lot-input-${nodeIdStr}`);
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+
+    async function commitInlineRenameLot(nodeIdStr) {
+      const nodeId = String(nodeIdStr);
+      if (editingLotNodeId !== nodeId) return;
+      const input = document.getElementById(`inline-lot-input-${nodeIdStr}`);
+      if (!input) return;
+      const name = input.value.trim();
+      editingLotNodeId = null;
+      if (!isConnectedReal) {
+        showToast('Không có kết nối server. Tên bãi chưa được lưu.');
+      } else {
+        try {
+          await putJson('/api/lot-names', { node_id: parseIntSafe(nodeId, 0), name });
+          if (name) lotNames[nodeId] = name;
+          else delete lotNames[nodeId];
+          persistLotNames();
+          showToast('Đã lưu tên bãi.');
+        } catch (error) {
+          console.error('Không thể lưu tên bãi:', error);
+          showToast('Không thể lưu tên bãi lên server. Vui lòng thử lại.');
+        }
+      }
+      populateLotDropdown();
+      renderParkingLots();
+      renderEventsTable();
+    }
+
+    function handleInlineRenameKey(event, nodeIdStr) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitInlineRenameLot(nodeIdStr);
+      } else if (event.key === 'Escape') {
+        editingLotNodeId = null;
+        renderParkingLots();
+      }
+    }
+
+    function renderParkingLots() {
+      const container = document.getElementById('parkingLotsGrid');
+
+      const grouped = new Map();
+      slotsData.forEach((slot) => {
+        const nodeNum = parseIntSafe(slot.node_id, 0);
+        if (nodeNum <= 0) return;
+        const key = String(nodeNum);
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key).push(slot);
+      });
+
+      const sortedNodeIds = Array.from(grouped.keys()).sort((a, b) => parseIntSafe(a, 0) - parseIntSafe(b, 0));
+
+      if (sortedNodeIds.length === 0) {
+        container.innerHTML = `
+          <div class="card" style="grid-column: 1 / -1; text-align: center; color: #64748B; font-size: 12px; padding: 32px;">
+            Chưa có dữ liệu trạng thái bãi xe.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = sortedNodeIds
+        .map((nodeId) => {
+          const slots = grouped
+            .get(nodeId)
+            .slice()
+            .sort((a, b) => parseIntSafe(a.slot_id, 0) - parseIntSafe(b.slot_id, 0));
+
+          const totalSlots = slots.length;
+          const emptySlots = slots.filter((s) => parseIntSafe(s.state, 0) === 1).length;
+          const lotTitle = getLotDisplayName(nodeId);
+          const hexNode = toHexNodeId(nodeId);
+          const isEditingName = editingLotNodeId === String(nodeId);
+
+          const badgeClass = emptySlots > 0 ? 'avail' : 'full';
+
+          const titleBlock = isEditingName
+            ? `
+              <input
+                id="inline-lot-input-${nodeId}"
+                type="text"
+                value="${escapeHtmlAttr(lotTitle)}"
+                onblur="commitInlineRenameLot('${nodeId}')"
+                onkeydown="handleInlineRenameKey(event, '${nodeId}')"
+                class="lot-rename-input"
+              />
+            `
+            : `
+              <button
+                type="button"
+                onclick="startInlineRenameLot('${nodeId}')"
+                title="Bấm để đổi tên gợi nhớ cho bãi này"
+                class="lot-name-btn"
+              >
+                <span class="lot-name-text">${escapeHtmlAttr(lotTitle)}</span>
+                <span class="lot-node-tag">#${nodeId} (${hexNode})</span>
+                <span class="lot-edit-icon">✎</span>
+              </button>
+            `;
+
+          const slotsHtml = slots
+            .map((s) => {
+              const slotNum = parseIntSafe(s.slot_id, 0);
+              const stateNum = parseIntSafe(s.state, 0);
+              const isOccupied = stateNum === 2;
+              const relTime = formatRelativeTime(s.updated_at);
+
+              if (isOccupied) {
+                return `
+                  <button
+                    type="button"
+                    disabled
+                    title="Trạng thái được cập nhật tự động từ cảm biến"
+                    class="slot-tile occupied"
+                  >
+                    <span class="slot-num">Ô ${slotNum}</span>
+                    <div class="slot-icon">
+                      <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 17h8M8 17a2 2 0 11-4 0 2 2 0 014 0zm8 0a2 2 0 104 0 2 2 0 00-4 0zM5 11l1.5-4.5A2 2 0 018.4 5h7.2a2 2 0 011.9 1.5L19 11M5 11h14M5 11v6h14v-6" />
+                      </svg>
+                    </div>
+                    <span class="slot-state-label">Có xe</span>
+                    <span class="slot-time">${relTime}</span>
+                  </button>
+                `;
+              }
+
+              return `
+                <button
+                  type="button"
+                  disabled
+                  title="Trạng thái được cập nhật tự động từ cảm biến"
+                  class="slot-tile empty"
+                >
+                  <span class="slot-num">Ô ${slotNum}</span>
+                  <div class="slot-icon">P</div>
+                  <span class="slot-state-label">Trống</span>
+                  <span class="slot-time">${relTime}</span>
+                </button>
+              `;
+            })
+            .join('');
+
+          return `
+            <div class="lot-card">
+              <div class="lot-card-top">
+                ${titleBlock}
+                <span class="lot-badge ${badgeClass}">
+                  Còn ${emptySlots}/${totalSlots} chỗ
+                </span>
+              </div>
+              <div class="slots-row">
+                ${slotsHtml}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // ==================== 10. TRUY VẤN DỮ LIỆU (MÃ THẺ, BIỂN SỐ, THỜI GIAN RA VÀO, BÃI XE) ====================
+    function populateLotDropdown() {
+      const select = document.getElementById('filterLotSelect');
+      const currentVal = select.value;
+
+      const nodeIds = new Set();
+      slotsData.forEach((s) => s.node_id && nodeIds.add(String(parseInt(s.node_id, 10))));
+      rfidHistory.forEach((e) => e.node_id && nodeIds.add(String(parseInt(e.node_id, 10))));
+
+      const sorted = Array.from(nodeIds)
+        .filter((id) => id !== 'NaN')
+        .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+
+      select.innerHTML =
+        `<option value="all">Tất cả bãi xe</option>` +
+        sorted
+          .map((id) => `<option value="${id}">${escapeHtmlAttr(getLotDisplayName(id))} (#${id})</option>`)
+          .join('');
+
+      if (sorted.includes(currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    function updateQuickDateButtons() {
+      document.querySelectorAll('.quick-date-btn').forEach((btn) => {
+        const active = btn.getAttribute('data-quick') === quickDateFilter;
+        btn.classList.toggle('active', active);
+      });
+    }
+
+    function setQuickDate(mode) {
+      quickDateFilter = mode;
+      const fromInput = document.getElementById('dateTimeFromInput');
+      const toInput = document.getElementById('dateTimeToInput');
+      const refNow = isConnectedReal ? new Date() : getReferenceNow();
+
+      if (mode === 'today') {
+        const start = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 0, 0);
+        const end = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 23, 59);
+        fromInput.value = toLocalDateTimeInputString(start);
+        toInput.value = toLocalDateTimeInputString(end);
+      } else if (mode === 'yesterday') {
+        const start = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - 1, 0, 0);
+        const end = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - 1, 23, 59);
+        fromInput.value = toLocalDateTimeInputString(start);
+        toInput.value = toLocalDateTimeInputString(end);
+      } else if (mode === '7days') {
+        const start = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - 6, 0, 0);
+        const end = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 23, 59);
+        fromInput.value = toLocalDateTimeInputString(start);
+        toInput.value = toLocalDateTimeInputString(end);
+      } else {
+        fromInput.value = '';
+        toInput.value = '';
+      }
+
+      updateQuickDateButtons();
+      currentPage = 1;
+      renderEventsTable();
+    }
+
+    function handleCustomDateTimeChange() {
+      quickDateFilter = 'custom';
+      updateQuickDateButtons();
+      currentPage = 1;
+      renderEventsTable();
+    }
+
+    function handleFilterChange() {
+      const uidInput = document.getElementById('searchUidInput');
+      const clearUidBtn = document.getElementById('clearUidBtn');
+      clearUidBtn.classList.toggle('hidden', uidInput.value.trim().length === 0);
+
+      const plateInput = document.getElementById('searchPlateInput');
+      const clearPlateBtn = document.getElementById('clearPlateBtn');
+      clearPlateBtn.classList.toggle('hidden', plateInput.value.trim().length === 0);
+
+      currentPage = 1;
+      renderEventsTable();
+    }
+
+    function clearUidInput() {
+      document.getElementById('searchUidInput').value = '';
+      handleFilterChange();
+    }
+
+    function clearPlateInput() {
+      document.getElementById('searchPlateInput').value = '';
+      handleFilterChange();
+    }
+
+    function resetAllFilters() {
+      document.getElementById('searchUidInput').value = '';
+      document.getElementById('clearUidBtn').classList.add('hidden');
+      document.getElementById('searchPlateInput').value = '';
+      document.getElementById('clearPlateBtn').classList.add('hidden');
+      document.getElementById('filterLotSelect').value = 'all';
+      setQuickDate('all');
+    }
+
+    function quickFilterByUid(event, uid) {
+      event.stopPropagation();
+      const input = document.getElementById('searchUidInput');
+      if (input.value.trim().toUpperCase() === uid.toUpperCase()) {
+        input.value = '';
+      } else {
+        input.value = uid;
+      }
+      handleFilterChange();
+    }
+
+    function quickFilterByPlate(event, plate) {
+      event.stopPropagation();
+      if (!plate) return;
+      const input = document.getElementById('searchPlateInput');
+      if (input.value.trim().toUpperCase() === plate.toUpperCase()) {
+        input.value = '';
+      } else {
+        input.value = plate;
+      }
+      handleFilterChange();
+    }
+
+    // ==================== CHỈNH SỬA / GÁN BIỂN SỐ TRỰC TIẾP TRÊN BẢNG ====================
+    function startInlineEditPlate(event, sessionKey) {
+      event.stopPropagation();
+      editingPlateSessionKey = sessionKey;
+      renderEventsTable();
+      const input = document.getElementById(`plate-input-${sessionKey}`);
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+
+    async function commitInlineEditPlate(event, uid, sessionKey) {
+      if (event) event.stopPropagation();
+      const input = document.getElementById(`plate-input-${sessionKey}`);
+      if (!input) return;
+      const cleanUid = String(uid || '').toUpperCase().trim();
+      const plate = input.value.toUpperCase().replace(/\s+/g, ' ').trim();
+      editingPlateSessionKey = null;
+      if (!isConnectedReal) {
+        showToast('Không có kết nối server. Biển số chưa được lưu.');
+        renderEventsTable();
+        return;
+      }
+      try {
+        await putJson('/api/uid-plates', { uid: cleanUid, plate });
+        if (plate) {
+          uidPlateMap[cleanUid] = plate;
+          showToast(`Đã cập nhật biển số ${plate} cho thẻ ${cleanUid}.`);
+        } else {
+          delete uidPlateMap[cleanUid];
+          showToast(`Đã xóa biển số gán cho thẻ ${cleanUid}.`);
+        }
+        persistUidPlates();
+      } catch (error) {
+        console.error('Không thể lưu biển số:', error);
+        showToast('Không thể lưu biển số lên server. Vui lòng thử lại.');
+      }
+      renderEventsTable();
+    }
+
+    function cancelInlineEditPlate(event) {
+      if (event) event.stopPropagation();
+      editingPlateSessionKey = null;
+      renderEventsTable();
+    }
+
+    function handlePlateInlineKey(event, uid, sessionKey) {
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitInlineEditPlate(event, uid, sessionKey);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        cancelInlineEditPlate(event);
+      }
+    }
+
+    function toggleExpandRow(sessionKey) {
+      if (editingPlateSessionKey) return;
+      expandedSessionKey = expandedSessionKey === sessionKey ? null : sessionKey;
+      renderEventsTable();
+    }
+
+    // Lọc theo 4 tiêu chí: (1) Mã thẻ, (2) Biển số xe, (3) Thời gian ra vào, (4) Bãi xe
+    function getFilteredSessions() {
+      const allSessions = buildPairedSessions(rfidHistory);
+      const uidQuery = document.getElementById('searchUidInput').value.trim().toUpperCase();
+      const plateQuery = document.getElementById('searchPlateInput').value.trim().toUpperCase();
+      const plateCompactQuery = plateQuery.replace(/[\s.-]/g, '');
+      const lotQuery = document.getElementById('filterLotSelect').value;
+      const fromVal = document.getElementById('dateTimeFromInput').value;
+      const toVal = document.getElementById('dateTimeToInput').value;
+
+      const fromTs = fromVal ? new Date(fromVal).getTime() : null;
+      const toTs = toVal ? new Date(toVal).getTime() : null;
+
+      return allSessions.filter((session) => {
+        // (1) Mã thẻ
+        if (uidQuery && !session.uid.includes(uidQuery)) {
+          return false;
+        }
+
+        // (2) Biển số xe
+        if (plateQuery) {
+          const assignedPlate = getPlateForUid(session.uid).toUpperCase();
+          if (!assignedPlate) return false;
+          const assignedCompact = assignedPlate.replace(/[\s.-]/g, '');
+          if (!assignedPlate.includes(plateQuery) && !assignedCompact.includes(plateCompactQuery)) {
+            return false;
+          }
+        }
+
+        // (4) Bãi xe
+        if (lotQuery !== 'all' && String(parseInt(session.node_id, 10)) !== lotQuery) {
+          return false;
+        }
+
+        // (3) Thời gian ra vào
+        if (fromTs !== null || toTs !== null) {
+          const inTs = Date.parse(session.inTime);
+          const outTs = session.outTime ? Date.parse(session.outTime) : null;
+
+          const inMatch =
+            !isNaN(inTs) &&
+            (fromTs === null || inTs >= fromTs) &&
+            (toTs === null || inTs <= toTs);
+
+          const outMatch =
+            outTs !== null &&
+            !isNaN(outTs) &&
+            (fromTs === null || outTs >= fromTs) &&
+            (toTs === null || outTs <= toTs);
+
+          if (!inMatch && !outMatch) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+    }
+
+    function goToPage(step) {
+      const filtered = getFilteredSessions();
+      const maxPage = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+      currentPage = Math.min(maxPage, Math.max(1, currentPage + step));
+      renderEventsTable();
+    }
+
+    function renderEventsTable() {
+      document.getElementById('totalStoredCount').textContent = rfidHistory.length;
+
+      const filtered = getFilteredSessions();
+      document.getElementById('filteredResultCount').textContent = filtered.length;
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      const start = (currentPage - 1) * ITEMS_PER_PAGE;
+      const pageRows = filtered.slice(start, start + ITEMS_PER_PAGE);
+
+      document.getElementById('pageIndicator').textContent = `Trang ${currentPage} / ${totalPages}`;
+      document.getElementById('btnPrevPage').disabled = currentPage <= 1;
+      document.getElementById('btnNextPage').disabled = currentPage >= totalPages;
+
+      const tbody = document.getElementById('eventsTableBody');
+      const emptyBox = document.getElementById('eventsEmptyState');
+
+      if (pageRows.length === 0) {
+        tbody.innerHTML = '';
+        emptyBox.classList.remove('hidden');
+        return;
+      }
+
+      emptyBox.classList.add('hidden');
+      tbody.innerHTML = pageRows
+        .map((session) => {
+          const isExpanded = expandedSessionKey === session.sessionKey;
+          const isEditingPlate = editingPlateSessionKey === session.sessionKey;
+          const lotLabel = getLotDisplayName(session.node_id);
+          const hexNode = toHexNodeId(session.node_id);
+          const inTimeText = formatLocalDateTime(session.inTime);
+          const plateText = getPlateForUid(session.uid);
+
+          // Cột Biển số (nằm ngay sau cột Mã thẻ)
+          let plateColumnHtml = '';
+          if (isEditingPlate) {
+            plateColumnHtml = `
+              <div class="plate-inline-form" onclick="event.stopPropagation()">
+                <input
+                  id="plate-input-${session.sessionKey}"
+                  type="text"
+                  value="${escapeHtmlAttr(plateText)}"
+                  placeholder="VD: 59-X1 882.91"
+                  onkeydown="handlePlateInlineKey(event, '${session.uid}', '${session.sessionKey}')"
+                  class="plate-inline-input"
+                />
+                <button
+                  type="button"
+                  onclick="commitInlineEditPlate(event, '${session.uid}', '${session.sessionKey}')"
+                  class="plate-save-btn"
+                >
+                  Lưu
+                </button>
+                <button
+                  type="button"
+                  onclick="cancelInlineEditPlate(event)"
+                  class="plate-cancel-btn"
+                >
+                  ✕
+                </button>
+              </div>
+            `;
+          } else if (plateText) {
+            plateColumnHtml = `
+              <div class="plate-cell-group">
+                <button
+                  type="button"
+                  onclick="quickFilterByPlate(event, '${escapeHtmlAttr(plateText)}')"
+                  title="Bấm để lọc nhanh theo biển số này"
+                  class="plate-badge"
+                >
+                  ${escapeHtmlAttr(plateText)}
+                </button>
+                <button
+                  type="button"
+                  onclick="startInlineEditPlate(event, '${session.sessionKey}')"
+                  title="Sửa biển số xe"
+                  class="plate-edit-btn"
+                >
+                  ✎
+                </button>
+              </div>
+            `;
+          } else {
+            plateColumnHtml = `
+              <button
+                type="button"
+                onclick="startInlineEditPlate(event, '${session.sessionKey}')"
+                title="Gán biển số xe cho mã thẻ này"
+                class="plate-badge unassigned"
+              >
+                + Gán biển số
+              </button>
+            `;
+          }
+
+          // Cột Thời gian ra
+          let outColumnHtml = '';
+          if (session.isParked) {
+            outColumnHtml = `<span class="status-parked">● Đang gửi</span>`;
+          } else {
+            const outTimeText = formatLocalDateTime(session.outTime);
+            const durMs = (Date.parse(session.outTime) || 0) - (Date.parse(session.inTime) || 0);
+            const durText = formatDuration(durMs);
+            outColumnHtml = `
+              <div class="out-time-stack">
+                <span style="color: #334155; font-weight: 500;">${outTimeText}</span>
+                <span class="duration-sub">Thời lượng: ${durText}</span>
+              </div>
+            `;
+          }
+
+          // Dòng chi tiết gói tin khi bấm mở rộng
+          const outPacketHtml = session.outEvent
+            ? `
+              <div class="detail-line has-top">
+                <span style="font-weight: 700; color: #D9232E;">Gói tin RA:</span>
+                <span>Event ID: <strong class="mono-bold">#${session.outEvent.id}</strong></span>
+                <span>Message ID: <strong class="mono-bold">${session.outEvent.message_id}</strong></span>
+                <span>Node: <strong class="mono-bold">${session.outEvent.node_id} (${toHexNodeId(session.outEvent.node_id)})</strong></span>
+                <span>UTC: <strong class="mono-bold">${session.outEvent.received_at}</strong></span>
+              </div>
+            `
+            : `<div class="detail-line has-top" style="color: #D9232E; font-weight: 600;">Chưa ghi nhận gói tin quẹt ra (xe đang đỗ trong bãi).</div>`;
+
+          const detailRow = isExpanded
+            ? `
+              <tr class="detail-row">
+                <td colspan="5">
+                  <div class="detail-box">
+                    <div class="detail-line">
+                      <span style="font-weight: 700; color: #0F296D;">Gói tin VÀO:</span>
+                      <span>Event ID: <strong class="mono-bold">#${session.inEvent.id}</strong></span>
+                      <span>Message ID: <strong class="mono-bold">${session.inEvent.message_id}</strong></span>
+                      <span>Node: <strong class="mono-bold">${session.inEvent.node_id} (${hexNode})</strong></span>
+                      <span>UTC: <strong class="mono-bold">${session.inEvent.received_at}</strong></span>
+                    </div>
+                    ${outPacketHtml}
+                  </div>
+                </td>
+              </tr>
+            `
+            : '';
+
+          return `
+            <tr
+              onclick="toggleExpandRow('${session.sessionKey}')"
+              title="Bấm để xem chi tiết gói tin gốc"
+              class="session-row"
+            >
+              <td>
+                <button
+                  type="button"
+                  onclick="quickFilterByUid(event, '${session.uid}')"
+                  title="Bấm để lọc nhanh theo mã thẻ này"
+                  class="uid-pill"
+                >
+                  ${session.uid}
+                </button>
+              </td>
+              <td>${plateColumnHtml}</td>
+              <td style="color: #334155;">${inTimeText}</td>
+              <td>${outColumnHtml}</td>
+              <td style="font-weight: 500; color: #0F172A;">
+                ${escapeHtmlAttr(lotLabel)} <span style="color: #94A3B8; font-family: var(--font-mono); font-size: 11px;">#${session.node_id}</span>
+              </td>
+            </tr>
+            ${detailRow}
+          `;
+        })
+        .join('');
+    }
+
+    function exportCSV() {
+      const filtered = getFilteredSessions();
+      if (filtered.length === 0) {
+        showToast('Không có dữ liệu phù hợp để xuất file CSV.');
+        return;
+      }
+
+      const headers = [
+        'Ma_the_RFID',
+        'Bien_so_xe',
+        'Thoi_gian_vao',
+        'Thoi_gian_ra',
+        'Trang_thai_hoac_Thoi_luong',
+        'Bai_xe',
+        'Node_ID',
+        'ID_vao',
+        'Message_ID_vao',
+        'ID_ra',
+        'Message_ID_ra',
+      ];
+
+      const lines = filtered.map((s) => {
+        const plateText = getPlateForUid(s.uid) || 'Chưa gán';
+        const outText = s.isParked ? 'Đang gửi' : formatLocalDateTime(s.outTime);
+        const durText = s.isParked
+          ? 'Đang gửi'
+          : formatDuration((Date.parse(s.outTime) || 0) - (Date.parse(s.inTime) || 0));
+
+        return [
+          s.uid,
+          `"${plateText.replace(/"/g, '""')}"`,
+          `"${formatLocalDateTime(s.inTime)}"`,
+          `"${outText}"`,
+          `"${durText}"`,
+          `"${getLotDisplayName(s.node_id).replace(/"/g, '""')}"`,
+          s.node_id,
+          s.inEvent.id,
+          s.inEvent.message_id,
+          s.outEvent ? s.outEvent.id : '',
+          s.outEvent ? s.outEvent.message_id : '',
+        ].join(',');
+      });
+
+      const csv = '\uFEFF' + [headers.join(','), ...lines].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `truy_van_luot_xe_${toLocalDateString(getReferenceNow())}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast(`Đã xuất ${filtered.length} lượt xe ra file CSV.`);
+    }
+
+    function requestClearHistory() {
+      const actions = `
+        <button type="button" onclick="confirmClearHistory()" class="btn-primary" style="background-color: #D9232E; border-color: #D9232E; padding: 5px 12px;">
+          Xóa ngay
+        </button>
+        <button type="button" onclick="hideToast()" class="btn-secondary" style="padding: 5px 12px;">
+          Hủy
+        </button>
+      `;
+      showToast('Xóa toàn bộ lịch sử quẹt thẻ trên server? Thao tác này áp dụng cho mọi người dùng và không thể hoàn tác.', actions, 0);
+    }
+
+    async function confirmClearHistory() {
+      if (!isConnectedReal) {
+        showToast('Không có kết nối server. Lịch sử chưa bị xóa.');
+        return;
+      }
+      try {
+        const response = await fetch('/api/events', { method: 'DELETE' });
+        if (!response.ok) throw new Error(`Lỗi HTTP ${response.status}`);
+        const result = await response.json();
+        if (!result || result.status !== 'ok') throw new Error('Server từ chối xóa lịch sử');
+        rfidHistory = [];
+        persistRfidHistory();
+        currentPage = 1;
+        renderTrafficChartCard();
+        renderEventsTable();
+        showToast('Đã xóa toàn bộ lịch sử trên server.');
+      } catch (error) {
+        console.error('Không thể xóa lịch sử:', error);
+        showToast('Không thể xóa lịch sử trên server. Vui lòng thử lại.');
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        hideToast();
+        if (editingPlateSessionKey) {
+          editingPlateSessionKey = null;
+          renderEventsTable();
+        }
+      }
+    });
+
+    // ==================== 11. KHỞI CHẠY ỨNG DỤNG ====================
+    (async function init() {
+      startHeaderClock();
+      loadPersistedData();
+      updateQuickDateButtons();
+      await syncData();
+      startAutoRefresh();
+    })();
+  </script>
+</body>
+</html>

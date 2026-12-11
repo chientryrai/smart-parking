@@ -58,6 +58,31 @@ def recvframe(sock):
     return h + payload
 
 
+def http_request(method, path, payload=None):
+    body = b"" if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = [
+        f"{method} {path} HTTP/1.1",
+        "Host: localhost",
+        "Connection: close",
+    ]
+    if payload is not None:
+        headers.extend(("Content-Type: application/json", f"Content-Length: {len(body)}"))
+    request = ("\r\n".join(headers) + "\r\n\r\n").encode("ascii") + body
+    with socket.create_connection(("127.0.0.1", 18081)) as client:
+        client.settimeout(3)
+        client.sendall(request)
+        chunks = []
+        while True:
+            chunk = client.recv(8192)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    response = b"".join(chunks)
+    header, response_body = response.split(b"\r\n\r\n", 1)
+    status = int(header.split(b" ", 2)[1])
+    return status, response_body
+
+
 g = None
 try:
     g, _ = listener.accept()
@@ -89,24 +114,50 @@ try:
     assert recvframe(g)[1] == 3
     print("PASS RFID event persisted and ACKed")
 
-    for path in ("/api/slots", "/api/events", "/health"):
-        c = socket.create_connection(("127.0.0.1", 18081))
-        c.sendall(f"GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
-        data = c.recv(4096).decode()
-        c.close()
-        assert "200 OK" in data
+    for path in ("/api/slots", "/api/events", "/api/settings", "/health"):
+        status, body = http_request("GET", path)
+        assert status == 200
         print("PASS HTTP " + path)
         if path.startswith("/api/"):
-            body = data.split("\r\n\r\n", 1)[1]
             json.loads(body)
             print("PASS JSON parse " + path)
 
+    slots = json.loads(http_request("GET", "/api/slots")[1])
+    assert len(slots) == 1
+    assert {key: slots[0][key] for key in ("node_id", "slot_id", "state")} == {
+        "node_id": 257, "slot_id": 1, "state": 1
+    }
+    assert isinstance(slots[0]["updated_at"], str)
+    events = json.loads(http_request("GET", "/api/events")[1])
+    assert len(events) == 1 and events[0]["uid"] == "DEADBEEF" and events[0]["message_id"] == 43
+
+    status, dashboard = http_request("GET", "/")
+    assert status == 200 and b"H\xe1\xbb\x87 Th\xe1\xbb\x91ng Qu\xe1\xba\xa3n L\xc3\xbd B\xc3\xa3i" in dashboard
+    print("PASS dashboard served at /")
+
+    assert http_request("PUT", "/api/lot-names", {"node_id": 257, "name": 'Bãi "Khu B"'})[0] == 200
+    assert http_request("PUT", "/api/uid-plates", {"uid": "DEADBEEF", "plate": "59-X1 882.91"})[0] == 200
+    status, settings_body = http_request("GET", "/api/settings")
+    settings = json.loads(settings_body)
+    assert status == 200
+    assert settings["lot_names"]["257"] == 'Bãi "Khu B"'
+    assert settings["uid_plates"]["DEADBEEF"] == "59-X1 882.91"
+    assert http_request("PUT", "/api/uid-plates", {"uid": "not-a-uid", "plate": "x"})[0] == 400
+    print("PASS persistent dashboard settings and validation")
+
+    assert http_request("GET", "/does-not-exist")[0] == 404
+    assert http_request("DELETE", "/api/events")[0] == 200
+    assert json.loads(http_request("GET", "/api/events")[1]) == []
+    print("PASS missing-route status and confirmed history deletion API")
+
     con = sqlite3.connect(DB)
     assert con.execute("select state from slots where node_id=257 and slot_id=1").fetchone() == (1,)
-    assert con.execute("select uid from rfid_events").fetchone() == ("DEADBEEF",)
+    assert con.execute("select count(*) from rfid_events").fetchone() == (0,)
     assert con.execute("select count(*) from message_dedup").fetchone() == (2,)
+    assert con.execute("select name from lot_names where node_id=257").fetchone() == ('Bãi "Khu B"',)
+    assert con.execute("select plate from uid_plates where uid='DEADBEEF'").fetchone() == ("59-X1 882.91",)
     con.close()
-    print("PASS SQLite persistence and dedup key checks")
+    print("PASS SQLite persistence, history deletion, and dedup key checks")
 finally:
     if g:
         g.close()
