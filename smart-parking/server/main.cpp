@@ -104,6 +104,20 @@ bool read_packet(int fd, Packet& out) {
 
 bool persist_packet(const Packet& p) {
     if (p.type == TYPE_SLOT_STATE) {
+        sqlite3_stmt* current = nullptr;
+        if (sqlite3_prepare_v2(db, "SELECT state FROM slots WHERE node_id=? AND slot_id=?",
+                               -1, &current, nullptr) != SQLITE_OK) {
+            return false;
+        }
+        sqlite3_bind_int(current, 1, p.source_id);
+        sqlite3_bind_int(current, 2, p.payload[0]);
+        const int current_result = sqlite3_step(current);
+        const bool changed = current_result == SQLITE_DONE ||
+                             (current_result == SQLITE_ROW && sqlite3_column_int(current, 0) != p.payload[1]);
+        const bool query_ok = current_result == SQLITE_ROW || current_result == SQLITE_DONE;
+        sqlite3_finalize(current);
+        if (!query_ok) return false;
+
         sqlite3_stmt* s = nullptr;
         const char*   q = "INSERT INTO slots(node_id,slot_id,state,updated_at) VALUES(?,?,?,?) "
                           "ON CONFLICT(node_id,slot_id) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at";
@@ -115,7 +129,22 @@ bool persist_packet(const Packet& p) {
         sqlite3_bind_text(s, 4, ts.c_str(), -1, SQLITE_TRANSIENT);
         const bool ok = sqlite3_step(s) == SQLITE_DONE;
         sqlite3_finalize(s);
-        return ok;
+        if (!ok) return false;
+        if (!changed) return true;
+
+        if (sqlite3_prepare_v2(db,
+                "INSERT INTO slot_history(node_id,slot_id,state,changed_at,message_id) VALUES(?,?,?,?,?)",
+                -1, &s, nullptr) != SQLITE_OK) {
+            return false;
+        }
+        sqlite3_bind_int(s, 1, p.source_id);
+        sqlite3_bind_int(s, 2, p.payload[0]);
+        sqlite3_bind_int(s, 3, p.payload[1]);
+        sqlite3_bind_text(s, 4, ts.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(s, 5, static_cast<sqlite3_int64>(p.message_id));
+        const bool history_ok = sqlite3_step(s) == SQLITE_DONE;
+        sqlite3_finalize(s);
+        return history_ok;
     }
     if (p.type == TYPE_RFID_EVENT) {
         const uint8_t uid_len = p.payload[0];
@@ -608,6 +637,12 @@ HttpResponse handle_http_request(const HttpRequest& request) {
         if (!query_json("SELECT node_id,slot_id,state,updated_at FROM slots ORDER BY node_id,slot_id", response.body)) {
             respond_json(response, 500, "{\"error\":\"database_query_failed\"}");
         }
+    } else if (request.method == "GET" && path == "/api/slots/history") {
+        std::lock_guard<std::mutex> lock(db_mutex);
+        if (!query_json("SELECT id,node_id,slot_id,state,changed_at,message_id FROM slot_history ORDER BY id DESC",
+                        response.body)) {
+            respond_json(response, 500, "{\"error\":\"database_query_failed\"}");
+        }
     } else if (request.method == "GET" && path == "/api/events") {
         std::lock_guard<std::mutex> lock(db_mutex);
         if (!query_json("SELECT id,node_id,uid,event_type,received_at,message_id FROM rfid_events ORDER BY id DESC", response.body)) {
@@ -640,7 +675,8 @@ HttpResponse handle_http_request(const HttpRequest& request) {
             exec_sql("ROLLBACK;");
             respond_json(response, 500, "{\"error\":\"database_delete_failed\"}");
         }
-    } else if (path == "/api/slots" || path == "/api/events" || path == "/api/settings" ||
+    } else if (path == "/api/slots" || path == "/api/slots/history" ||
+               path == "/api/events" || path == "/api/settings" ||
                path == "/api/lot-names" || path == "/api/uid-plates" ||
                path == "/health" || path == "/") {
         respond_json(response, 405, "{\"error\":\"method_not_allowed\"}");
@@ -718,6 +754,10 @@ int main() {
         " node_id INTEGER NOT NULL, slot_id INTEGER NOT NULL,"
         " state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 2),"
         " updated_at TEXT NOT NULL, PRIMARY KEY(node_id,slot_id));"
+        "CREATE TABLE IF NOT EXISTS slot_history("
+        " id INTEGER PRIMARY KEY AUTOINCREMENT, node_id INTEGER NOT NULL,"
+        " slot_id INTEGER NOT NULL, state INTEGER NOT NULL CHECK(state BETWEEN 0 AND 2),"
+        " changed_at TEXT NOT NULL, message_id INTEGER NOT NULL);"
         "CREATE TABLE IF NOT EXISTS rfid_events("
         " id INTEGER PRIMARY KEY AUTOINCREMENT, node_id INTEGER NOT NULL,"
         " uid TEXT NOT NULL, event_type INTEGER NOT NULL,"

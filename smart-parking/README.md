@@ -65,7 +65,8 @@ GATEWAY_IP=192.168.4.1 GATEWAY_PORT=5000 HTTP_PORT=8081 ./pi_server
 - `GET /` — giao diện quản lý (không bao gồm camera)
 - `GET /health`
 - `GET /api/slots`
-- `GET /api/events`
+- `GET /api/slots/history` — các lần trạng thái cảm biến thay đổi (ghi từ lúc cập nhật server)
+- `GET /api/events` — toàn bộ lịch sử RFID, không giới hạn 100 dòng
 - `GET /api/settings` — tên bãi và biển số gán theo UID
 - `PUT /api/lot-names` với JSON `{"node_id":257,"name":"Bãi Khu B"}` (tên rỗng để xóa)
 - `PUT /api/uid-plates` với JSON `{"uid":"A1B2C3D4","plate":"59-X1 882.91"}` (biển số rỗng để xóa)
