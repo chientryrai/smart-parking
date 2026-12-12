@@ -514,7 +514,26 @@ bool get_settings_json(std::string& result) {
     sqlite3_finalize(s);
     if (step != SQLITE_DONE) return false;
     plates << "}";
-    result = "{\"lot_names\":" + lots.str() + ",\"uid_plates\":" + plates.str() + "}";
+
+    if (sqlite3_prepare_v2(db, "SELECT node_id,slot_count FROM node_layout ORDER BY node_id", -1, &s, nullptr) != SQLITE_OK) {
+        return false;
+    }
+    std::ostringstream layout;
+    layout << "{";
+    first = true;
+    while ((step = sqlite3_step(s)) == SQLITE_ROW) {
+        if (!first) layout << ",";
+        first = false;
+        const std::string node = std::to_string(sqlite3_column_int(s, 0));
+        const int count = sqlite3_column_int(s, 1);
+        layout << "\"" << node << "\":" << count;
+    }
+    sqlite3_finalize(s);
+    if (step != SQLITE_DONE) return false;
+    layout << "}";
+
+    result = "{\"lot_names\":" + lots.str() + ",\"uid_plates\":" + plates.str() +
+             ",\"node_layout\":" + layout.str() + "}";
     return true;
 }
 
@@ -539,6 +558,89 @@ bool update_lot_name(const std::map<std::string, std::string>& fields, bool& inv
     if (!name.empty()) sqlite3_bind_text(s, 2, name.c_str(), -1, SQLITE_TRANSIENT);
     const bool ok = sqlite3_step(s) == SQLITE_DONE;
     sqlite3_finalize(s);
+    return ok;
+}
+
+bool update_node_layout(const std::map<std::string, std::string>& fields, bool& invalid) {
+    invalid = true;
+    const auto node_field  = fields.find("node_id");
+    const auto count_field = fields.find("slot_count");
+    if (node_field == fields.end() || count_field == fields.end()) return false;
+
+    char* end = nullptr;
+    const long node_id = std::strtol(node_field->second.c_str(), &end, 0);
+    if (!end || *end != '\0' || node_id < 0x0100 || node_id > 0xFFFE) return false;
+
+    const std::string count_str = trim(count_field->second);
+    const bool remove = count_str.empty();
+    long slot_count = 0;
+    if (!remove) {
+        char* end2 = nullptr;
+        slot_count = std::strtol(count_str.c_str(), &end2, 10);
+        if (!end2 || *end2 != '\0' || slot_count < 1 || slot_count > 50) return false;
+    }
+    invalid = false;
+
+    if (!exec_sql("BEGIN IMMEDIATE;")) return false;
+
+    bool ok = true;
+    if (remove) {
+        sqlite3_stmt* s = nullptr;
+        ok = ok && sqlite3_prepare_v2(db, "DELETE FROM slots WHERE node_id=?", -1, &s, nullptr) == SQLITE_OK;
+        if (ok) {
+            sqlite3_bind_int(s, 1, static_cast<int>(node_id));
+            ok = sqlite3_step(s) == SQLITE_DONE;
+        }
+        sqlite3_finalize(s);
+        s = nullptr;
+
+        ok = ok && sqlite3_prepare_v2(db, "DELETE FROM node_layout WHERE node_id=?", -1, &s, nullptr) == SQLITE_OK;
+        if (ok) {
+            sqlite3_bind_int(s, 1, static_cast<int>(node_id));
+            ok = sqlite3_step(s) == SQLITE_DONE;
+        }
+        sqlite3_finalize(s);
+    } else {
+        sqlite3_stmt* s = nullptr;
+        ok = ok && sqlite3_prepare_v2(
+            db,
+            "INSERT INTO node_layout(node_id,slot_count) VALUES(?,?) "
+            "ON CONFLICT(node_id) DO UPDATE SET slot_count=excluded.slot_count",
+            -1, &s, nullptr) == SQLITE_OK;
+        if (ok) {
+            sqlite3_bind_int(s, 1, static_cast<int>(node_id));
+            sqlite3_bind_int(s, 2, static_cast<int>(slot_count));
+            ok = sqlite3_step(s) == SQLITE_DONE;
+        }
+        sqlite3_finalize(s);
+        s = nullptr;
+
+        ok = ok && sqlite3_prepare_v2(
+            db,
+            "INSERT OR IGNORE INTO slots(node_id,slot_id,state,updated_at) VALUES(?,?,0,datetime('now'))",
+            -1, &s, nullptr) == SQLITE_OK;
+        if (ok) {
+            for (long slot_id = 1; slot_id <= slot_count && ok; ++slot_id) {
+                sqlite3_reset(s);
+                sqlite3_bind_int(s, 1, static_cast<int>(node_id));
+                sqlite3_bind_int(s, 2, static_cast<int>(slot_id));
+                ok = sqlite3_step(s) == SQLITE_DONE;
+            }
+        }
+        sqlite3_finalize(s);
+        s = nullptr;
+
+        ok = ok && sqlite3_prepare_v2(db, "DELETE FROM slots WHERE node_id=? AND slot_id>?", -1, &s, nullptr) == SQLITE_OK;
+        if (ok) {
+            sqlite3_bind_int(s, 1, static_cast<int>(node_id));
+            sqlite3_bind_int(s, 2, static_cast<int>(slot_count));
+            ok = sqlite3_step(s) == SQLITE_DONE;
+        }
+        sqlite3_finalize(s);
+    }
+
+    if (ok) exec_sql("COMMIT;");
+    else exec_sql("ROLLBACK;");
     return ok;
 }
 
@@ -618,7 +720,7 @@ HttpResponse handle_http_request(const HttpRequest& request) {
         if (!get_settings_json(response.body)) {
             respond_json(response, 500, "{\"error\":\"database_query_failed\"}");
         }
-    } else if (request.method == "PUT" && (path == "/api/lot-names" || path == "/api/uid-plates")) {
+    } else if (request.method == "PUT" && (path == "/api/lot-names" || path == "/api/uid-plates" || path == "/api/node-layout")) {
         std::map<std::string, std::string> fields;
         if (!parse_json_object(request.body, fields)) {
             respond_json(response, 400, "{\"error\":\"invalid_json\"}");
@@ -627,7 +729,9 @@ HttpResponse handle_http_request(const HttpRequest& request) {
             bool invalid = false;
             const bool ok = path == "/api/lot-names"
                 ? update_lot_name(fields, invalid)
-                : update_uid_plate(fields, invalid);
+                : path == "/api/uid-plates"
+                    ? update_uid_plate(fields, invalid)
+                    : update_node_layout(fields, invalid);
             if (ok) response.body = "{\"status\":\"ok\"}";
             else if (invalid) respond_json(response, 400, "{\"error\":\"invalid_setting\"}");
             else respond_json(response, 500, "{\"error\":\"setting_update_failed\"}");
@@ -641,7 +745,7 @@ HttpResponse handle_http_request(const HttpRequest& request) {
             respond_json(response, 500, "{\"error\":\"database_delete_failed\"}");
         }
     } else if (path == "/api/slots" || path == "/api/events" || path == "/api/settings" ||
-               path == "/api/lot-names" || path == "/api/uid-plates" ||
+               path == "/api/lot-names" || path == "/api/uid-plates" || path == "/api/node-layout" ||
                path == "/health" || path == "/") {
         respond_json(response, 405, "{\"error\":\"method_not_allowed\"}");
     } else {
@@ -730,6 +834,9 @@ int main() {
         " node_id INTEGER PRIMARY KEY, name TEXT NOT NULL);"
         "CREATE TABLE IF NOT EXISTS uid_plates("
         " uid TEXT PRIMARY KEY, plate TEXT NOT NULL);"
+        "CREATE TABLE IF NOT EXISTS node_layout("
+        " node_id INTEGER PRIMARY KEY,"
+        " slot_count INTEGER NOT NULL CHECK(slot_count BETWEEN 1 AND 50));"
     )) {
         sqlite3_close(db);
         return 1;

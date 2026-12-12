@@ -141,7 +141,8 @@ try:
     assert len(events) == 1 and events[0]["uid"] == "DEADBEEF" and events[0]["message_id"] == 43
 
     status, dashboard = http_request("GET", "/")
-    assert status == 200 and b"H\xe1\xbb\x87 Th\xe1\xbb\x91ng Qu\xe1\xba\xa3n L\xc3\xbd B\xc3\xa3i" in dashboard
+    assert status == 200 and b"<title>H\xe1\xbb\x87 Th\xe1\xbb\x91ng Qu\xe1\xba\xa3n L\xc3\xbd B\xc3\xa3i \xc4\x90\xe1\xbb\x97 Xe</title>" in dashboard
+    assert b"0x0105 - Khu 5 (261)" in dashboard
     print("PASS dashboard served at /")
 
     assert http_request("PUT", "/api/lot-names", {"node_id": 257, "name": 'Bãi "Khu B"'})[0] == 200
@@ -152,6 +153,16 @@ try:
     assert settings["lot_names"]["257"] == 'Bãi "Khu B"'
     assert settings["uid_plates"]["DEADBEEF"] == "59-X1 882.91"
     assert http_request("PUT", "/api/uid-plates", {"uid": "not-a-uid", "plate": "x"})[0] == 400
+    assert http_request("PUT", "/api/node-layout", {"node_id": 258, "slot_count": 3})[0] == 200
+    layout_slots = json.loads(http_request("GET", "/api/slots")[1])
+    assert sum(slot["node_id"] == 258 for slot in layout_slots) == 3
+    assert http_request("PUT", "/api/node-layout", {"node_id": 258, "slot_count": 2})[0] == 200
+    layout_slots = json.loads(http_request("GET", "/api/slots")[1])
+    assert sum(slot["node_id"] == 258 for slot in layout_slots) == 2
+    assert http_request("PUT", "/api/node-layout", {"node_id": 258, "slot_count": ""})[0] == 200
+    settings = json.loads(http_request("GET", "/api/settings")[1])
+    assert "258" not in settings["node_layout"]
+    assert not any(slot["node_id"] == 258 for slot in json.loads(http_request("GET", "/api/slots")[1]))
     print("PASS persistent dashboard settings and validation")
 
     assert http_request("GET", "/does-not-exist")[0] == 404
@@ -165,6 +176,7 @@ try:
     assert con.execute("select count(*) from message_dedup").fetchone() == (4,)
     assert con.execute("select name from lot_names where node_id=257").fetchone() == ('Bãi "Khu B"',)
     assert con.execute("select plate from uid_plates where uid='DEADBEEF'").fetchone() == ("59-X1 882.91",)
+    assert con.execute("select count(*) from node_layout where node_id=258").fetchone() == (0,)
     con.close()
     print("PASS SQLite persistence, history deletion, and dedup key checks")
 finally:

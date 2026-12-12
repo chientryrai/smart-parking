@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hệ Thống Quản Lý Bãi Đỗ Xe &amp; RFID</title>
+  <title>Hệ Thống Quản Lý Bãi Đỗ Xe</title>
   <style>
     /* ==================== THIẾT LẬP CƠ BẢN & BIẾN MÀU (TRẮNG - XANH NAVY - ĐỎ) ==================== */
     :root {
@@ -238,9 +238,9 @@
     }
 
     .badge-live.connected {
-      background-color: #ECFDF5;
-      color: #047857;
-      border-color: #A7F3D0;
+      background-color: var(--navy-main);
+      color: #FFFFFF;
+      border-color: var(--navy-dark);
     }
 
     /* Thẻ 1: Donut Chart */
@@ -1182,7 +1182,7 @@
           />
         </div>
         <div>
-          <h1 class="brand-title">Hệ Thống Quản Lý Bãi Đỗ Xe &amp; RFID</h1>
+          <h1 class="brand-title">Hệ Thống Quản Lý Bãi Đỗ Xe</h1>
           <p class="brand-sub">Trường Đại học Sư phạm Kỹ thuật TP. Hồ Chí Minh · Giám sát chỗ đỗ &amp; tra cứu lượt xe</p>
         </div>
       </div>
@@ -1353,6 +1353,48 @@
 
       <div id="parkingLotsGrid" class="lots-grid">
         <!-- Render bằng JavaScript -->
+      </div>
+    </section>
+
+    <!-- ==================== 3b. CẤU HÌNH SỐ KHU & SỐ CHỖ ĐỖ MỖI KHU ==================== -->
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <h2 class="card-title">Cấu hình khu đỗ xe</h2>
+          <p class="card-subtitle">Thiết lập số khu (node) và số chỗ đỗ trong mỗi khu — áp dụng ngay cho hiển thị, không cần đợi phần cứng gửi dữ liệu</p>
+        </div>
+      </div>
+
+      <div id="nodeLayoutList" style="margin-bottom: 12px;">
+        <!-- Render bằng JavaScript -->
+      </div>
+
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-top:8px; border-top:1px dashed #CBD5E1;">
+        <select
+          id="newLayoutNodeId"
+          aria-label="Mã khu"
+          style="width:180px; padding:6px 8px; border:1px solid #CBD5E1; border-radius:6px;"
+        >
+          <option value="">Chọn mã khu</option>
+          <option value="257">0x0101 - Khu 1 (257)</option>
+          <option value="258">0x0102 - Khu 2 (258)</option>
+          <option value="259">0x0103 - Khu 3 (259)</option>
+          <option value="260">0x0104 - Khu 4 (260)</option>
+          <option value="261">0x0105 - Khu 5 (261)</option>
+        </select>
+        <input
+          id="newLayoutSlotCount"
+          type="number" min="1" max="50"
+          placeholder="Số chỗ đỗ"
+          style="width:110px; padding:6px 8px; border:1px solid #CBD5E1; border-radius:6px;"
+        />
+        <input
+          id="newLayoutName"
+          type="text"
+          placeholder="Tên khu (tuỳ chọn)"
+          style="flex:1; min-width:140px; padding:6px 8px; border:1px solid #CBD5E1; border-radius:6px;"
+        />
+        <button type="button" class="page-btn" onclick="addNewNodeLayout()">+ Thêm khu mới</button>
       </div>
     </section>
 
@@ -1536,6 +1578,7 @@
     let rfidHistory = [];    // Lịch sử bản ghi quẹt thẻ từ GET /api/events + localStorage
     let lotNames = {};       // Map { "256": "Bãi Khu A" }
     let uidPlateMap = {};    // Map { "A1B2C3D4": "59-X1 882.91" }
+    let nodeLayout = {};     // Map { "258": 4 } - số chỗ đỗ cấu hình cho từng khu (node_id)
 
     // Trạng thái biểu đồ lưu lượng xe ('today' | '7days')
     let trafficChartMode = 'today';
@@ -1913,6 +1956,9 @@
               typeof settings.lot_names !== 'object' || typeof settings.uid_plates !== 'object') {
             throw new Error('Dữ liệu API không đúng định dạng');
           }
+          if (settings.node_layout && typeof settings.node_layout === 'object' && !Array.isArray(settings.node_layout)) {
+            nodeLayout = settings.node_layout;
+          }
 
           slotsData = rawSlots.map((s) => ({
             node_id: parseIntSafe(s.node_id, 0),
@@ -1950,6 +1996,7 @@
       renderSummaryDonutCard();
       renderTrafficChartCard();
       renderParkingLots();
+      renderNodeLayoutPanel();
       if (!editingPlateSessionKey) {
         renderEventsTable();
       }
@@ -2207,6 +2254,142 @@
       populateLotDropdown();
       renderParkingLots();
       renderEventsTable();
+    }
+
+    // ==================== 9b. CẤU HÌNH SỐ KHU & SỐ CHỖ ĐỖ MỖI KHU ====================
+    function parseNodeIdInput(raw) {
+      const text = String(raw ?? '').trim();
+      if (!text) return NaN;
+      return text.toLowerCase().startsWith('0x') ? parseInt(text, 16) : parseInt(text, 10);
+    }
+
+    function renderNodeLayoutPanel() {
+      const container = document.getElementById('nodeLayoutList');
+      if (!container) return;
+
+      const nodeIds = Array.from(new Set([...Object.keys(nodeLayout), ...Object.keys(lotNames)]))
+        .map((id) => parseIntSafe(id, 0))
+        .filter((id) => id > 0)
+        .sort((a, b) => a - b);
+
+      if (nodeIds.length === 0) {
+        container.innerHTML = `<div style="color:#64748B; font-size:12px; padding:8px 0;">Chưa cấu hình khu nào. Thêm khu mới bên dưới.</div>`;
+        return;
+      }
+
+      container.innerHTML = nodeIds
+        .map((nodeId) => {
+          const key = String(nodeId);
+          const name = getLotDisplayName(key);
+          const count = parseIntSafe(nodeLayout[key], 0);
+          const hexNode = toHexNodeId(key);
+          return `
+            <div style="display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #E2E8F0; font-size:13px;">
+              <div style="flex:1; min-width:0;">
+                <div style="font-weight:600; color:#0F296D;">${escapeHtmlAttr(name)}</div>
+                <div style="color:#64748B; font-size:11px;">node_id: ${hexNode} (${nodeId})</div>
+              </div>
+              <input
+                id="layout-count-${nodeId}"
+                type="number" min="1" max="50"
+                value="${count > 0 ? count : ''}"
+                placeholder="số chỗ"
+                style="width:72px; padding:4px 6px; border:1px solid #CBD5E1; border-radius:6px;"
+              />
+              <button type="button" class="page-btn" onclick="saveNodeLayoutCount(${nodeId})">Lưu</button>
+              <button type="button" class="page-btn" onclick="removeNodeLayout(${nodeId})" style="color:#B91C1C;">Xoá khu</button>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    async function saveNodeLayoutCount(nodeId) {
+      const input = document.getElementById(`layout-count-${nodeId}`);
+      if (!input) return;
+      const count = parseIntSafe(input.value, 0);
+      if (count < 1 || count > 50) {
+        showToast('Số chỗ đỗ phải trong khoảng 1-50.');
+        return;
+      }
+      if (!isConnectedReal) {
+        showToast('Không có kết nối server. Chưa thể lưu cấu hình.');
+        return;
+      }
+      try {
+        await putJson('/api/node-layout', { node_id: nodeId, slot_count: count });
+        nodeLayout[String(nodeId)] = count;
+        showToast('Đã lưu cấu hình khu đỗ xe.');
+        await syncData();
+        renderNodeLayoutPanel();
+      } catch (error) {
+        console.error('Không thể lưu cấu hình khu:', error);
+        showToast('Không thể lưu cấu hình lên server. Vui lòng thử lại.');
+      }
+    }
+
+    async function removeNodeLayout(nodeId) {
+      if (!isConnectedReal) {
+        showToast('Không có kết nối server. Chưa thể xoá cấu hình.');
+        return;
+      }
+      try {
+        await putJson('/api/node-layout', { node_id: nodeId, slot_count: '' });
+        delete nodeLayout[String(nodeId)];
+        showToast('Đã xoá khu đỗ xe.');
+        await syncData();
+        renderNodeLayoutPanel();
+        renderParkingLots();
+        populateLotDropdown();
+      } catch (error) {
+        console.error('Không thể xoá cấu hình khu:', error);
+        showToast('Không thể xoá cấu hình trên server. Vui lòng thử lại.');
+      }
+    }
+
+    async function addNewNodeLayout() {
+      const idInput = document.getElementById('newLayoutNodeId');
+      const countInput = document.getElementById('newLayoutSlotCount');
+      const nameInput = document.getElementById('newLayoutName');
+      if (!idInput || !countInput) return;
+
+      const nodeId = parseNodeIdInput(idInput.value);
+      const count = parseIntSafe(countInput.value, 0);
+      const name = nameInput ? nameInput.value.trim() : '';
+
+      if (!Number.isFinite(nodeId) || nodeId < 0x0100 || nodeId > 0xFFFE) {
+        showToast('Vui lòng chọn một trong 5 mã khu.');
+        return;
+      }
+      if (count < 1 || count > 50) {
+        showToast('Số chỗ đỗ phải trong khoảng 1-50.');
+        return;
+      }
+      if (!isConnectedReal) {
+        showToast('Không có kết nối server. Chưa thể thêm khu mới.');
+        return;
+      }
+
+      try {
+        await putJson('/api/node-layout', { node_id: nodeId, slot_count: count });
+        nodeLayout[String(nodeId)] = count;
+        if (name) {
+          await putJson('/api/lot-names', { node_id: nodeId, name });
+          lotNames[String(nodeId)] = name;
+          persistLotNames();
+        }
+        idInput.value = '';
+        countInput.value = '';
+        if (nameInput) nameInput.value = '';
+        showToast('Đã thêm khu đỗ xe mới.');
+        await syncData();
+        renderNodeLayoutPanel();
+        renderParkingLots();
+        populateLotDropdown();
+      } catch (error) {
+        console.error('Không thể thêm khu mới:', error);
+        showToast('Không thể thêm khu mới lên server. Vui lòng thử lại.');
+      }
     }
 
     function handleInlineRenameKey(event, nodeIdStr) {
