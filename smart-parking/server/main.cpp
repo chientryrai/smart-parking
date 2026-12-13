@@ -561,6 +561,9 @@ bool update_lot_name(const std::map<std::string, std::string>& fields, bool& inv
     return ok;
 }
 
+// Cau hinh "khu" (node) va so cho do trong khu do: luu vao node_layout,
+// dong thoi tao san cac dong slots (state=0 = chua co du lieu) de dashboard
+// hien thi ngay ca khi phan cung/du lieu gia chua gui gi ve.
 bool update_node_layout(const std::map<std::string, std::string>& fields, bool& invalid) {
     invalid = true;
     const auto node_field  = fields.find("node_id");
@@ -568,7 +571,7 @@ bool update_node_layout(const std::map<std::string, std::string>& fields, bool& 
     if (node_field == fields.end() || count_field == fields.end()) return false;
 
     char* end = nullptr;
-    const long node_id = std::strtol(node_field->second.c_str(), &end, 0);
+    const long node_id = std::strtol(node_field->second.c_str(), &end, 0); // ho tro ca "0x0102" va "258"
     if (!end || *end != '\0' || node_id < 0x0100 || node_id > 0xFFFE) return false;
 
     const std::string count_str = trim(count_field->second);
@@ -587,18 +590,11 @@ bool update_node_layout(const std::map<std::string, std::string>& fields, bool& 
     if (remove) {
         sqlite3_stmt* s = nullptr;
         ok = ok && sqlite3_prepare_v2(db, "DELETE FROM slots WHERE node_id=?", -1, &s, nullptr) == SQLITE_OK;
-        if (ok) {
-            sqlite3_bind_int(s, 1, static_cast<int>(node_id));
-            ok = sqlite3_step(s) == SQLITE_DONE;
-        }
-        sqlite3_finalize(s);
-        s = nullptr;
+        if (ok) { sqlite3_bind_int(s, 1, static_cast<int>(node_id)); ok = sqlite3_step(s) == SQLITE_DONE; }
+        sqlite3_finalize(s); s = nullptr;
 
         ok = ok && sqlite3_prepare_v2(db, "DELETE FROM node_layout WHERE node_id=?", -1, &s, nullptr) == SQLITE_OK;
-        if (ok) {
-            sqlite3_bind_int(s, 1, static_cast<int>(node_id));
-            ok = sqlite3_step(s) == SQLITE_DONE;
-        }
+        if (ok) { sqlite3_bind_int(s, 1, static_cast<int>(node_id)); ok = sqlite3_step(s) == SQLITE_DONE; }
         sqlite3_finalize(s);
     } else {
         sqlite3_stmt* s = nullptr;
@@ -612,9 +608,9 @@ bool update_node_layout(const std::map<std::string, std::string>& fields, bool& 
             sqlite3_bind_int(s, 2, static_cast<int>(slot_count));
             ok = sqlite3_step(s) == SQLITE_DONE;
         }
-        sqlite3_finalize(s);
-        s = nullptr;
+        sqlite3_finalize(s); s = nullptr;
 
+        // Tao san cac slot 1..slot_count neu chua ton tai (khong ghi de state da co)
         ok = ok && sqlite3_prepare_v2(
             db,
             "INSERT OR IGNORE INTO slots(node_id,slot_id,state,updated_at) VALUES(?,?,0,datetime('now'))",
@@ -627,9 +623,9 @@ bool update_node_layout(const std::map<std::string, std::string>& fields, bool& 
                 ok = sqlite3_step(s) == SQLITE_DONE;
             }
         }
-        sqlite3_finalize(s);
-        s = nullptr;
+        sqlite3_finalize(s); s = nullptr;
 
+        // Xoa bot cac slot thua neu giam so cho do cau hinh
         ok = ok && sqlite3_prepare_v2(db, "DELETE FROM slots WHERE node_id=? AND slot_id>?", -1, &s, nullptr) == SQLITE_OK;
         if (ok) {
             sqlite3_bind_int(s, 1, static_cast<int>(node_id));

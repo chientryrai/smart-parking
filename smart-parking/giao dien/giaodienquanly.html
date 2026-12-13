@@ -1956,6 +1956,8 @@
               typeof settings.lot_names !== 'object' || typeof settings.uid_plates !== 'object') {
             throw new Error('Dữ liệu API không đúng định dạng');
           }
+          // node_layout là tính năng mới; server cũ có thể chưa trả field này,
+          // nên chỉ dùng khi có và đúng kiểu, không throw nếu thiếu.
           if (settings.node_layout && typeof settings.node_layout === 'object' && !Array.isArray(settings.node_layout)) {
             nodeLayout = settings.node_layout;
           }
@@ -2256,21 +2258,25 @@
       renderEventsTable();
     }
 
-    // ==================== 9b. CẤU HÌNH SỐ KHU & SỐ CHỖ ĐỖ MỖI KHU ====================
+    // ==================== 9b. CẤU HÌNH SỐ KHU & SỐ CHỖ ĐỖ MỖI KHU (PUT /api/node-layout) ====================
     function parseNodeIdInput(raw) {
       const text = String(raw ?? '').trim();
       if (!text) return NaN;
-      return text.toLowerCase().startsWith('0x') ? parseInt(text, 16) : parseInt(text, 10);
+      // Cho phép nhập dạng thập phân (258) hoặc hex (0x0102)
+      const value = text.toLowerCase().startsWith('0x') ? parseInt(text, 16) : parseInt(text, 10);
+      return Number.isFinite(value) ? value : NaN;
     }
 
     function renderNodeLayoutPanel() {
       const container = document.getElementById('nodeLayoutList');
       if (!container) return;
 
-      const nodeIds = Array.from(new Set([...Object.keys(nodeLayout), ...Object.keys(lotNames)]))
+      const nodeIds = Array.from(
+        new Set([...Object.keys(nodeLayout), ...Object.keys(lotNames)])
+      )
         .map((id) => parseIntSafe(id, 0))
-        .filter((id) => id > 0)
-        .sort((a, b) => a - b);
+        .filter((id) => id > 0);
+      nodeIds.sort((a, b) => a - b);
 
       if (nodeIds.length === 0) {
         container.innerHTML = `<div style="color:#64748B; font-size:12px; padding:8px 0;">Chưa cấu hình khu nào. Thêm khu mới bên dưới.</div>`;

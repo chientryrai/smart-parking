@@ -39,7 +39,11 @@ bool GatewayCore::peek_for_tcp(iot::Packet& p) const {
 bool GatewayCore::pop_for_tcp(iot::Packet& p) {
     if (count_ == 0) return false;
     p = queue_[head_];
-    forwarded_[forwarded_next_] = Forwarded{true, p.type, p.source_id, p.message_id};
+    Forwarded& forwarded = forwarded_[forwarded_next_];
+    forwarded.valid = true;
+    forwarded.type = p.type;
+    forwarded.node = p.source_id;
+    forwarded.message_id = p.message_id;
     forwarded_next_ = (forwarded_next_ + 1) % DEDUPE_CAPACITY;
     if (forwarded_count_ < DEDUPE_CAPACITY) ++forwarded_count_;
     head_ = (head_ + 1) % QUEUE_CAPACITY;
